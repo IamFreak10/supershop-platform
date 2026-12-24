@@ -248,12 +248,7 @@ export class CartService {
     });
   }
 
-  async removeItem(
-    tenantId: string,
-    customerId: string,
-    itemId: string,
-    expectedVersion: number,
-  ) {
+  async removeItem(tenantId: string, customerId: string, itemId: string, expectedVersion: number) {
     return this.dbConn.db.transaction(async (tx) => {
       const [item] = await tx
         .select()

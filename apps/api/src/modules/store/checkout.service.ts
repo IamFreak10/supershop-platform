@@ -323,7 +323,11 @@ export class CheckoutService {
       .select()
       .from(orders)
       .where(
-        and(eq(orders.id, orderId), eq(orders.tenantId, tenantId), eq(orders.customerId, customerId)),
+        and(
+          eq(orders.id, orderId),
+          eq(orders.tenantId, tenantId),
+          eq(orders.customerId, customerId),
+        ),
       )
       .limit(1);
 

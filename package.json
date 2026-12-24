@@ -6,10 +6,10 @@
   "scripts": {
     "dev": "pnpm --parallel --stream --filter @supershop/api --filter @supershop/storefront dev",
     "build": "pnpm -r --if-present build",
-    "lint": "pnpm -r --if-present lint",
+    "lint": "pnpm --filter @supershop/api^... build && pnpm -r --if-present lint",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "typecheck": "pnpm -r --if-present typecheck",
+    "typecheck": "pnpm --filter @supershop/api^... build && pnpm -r --if-present typecheck",
     "test": "pnpm -r --if-present test",
     "infra:up": "docker compose -f infrastructure/docker/docker-compose.yml up -d",
     "infra:down": "docker compose -f infrastructure/docker/docker-compose.yml down",

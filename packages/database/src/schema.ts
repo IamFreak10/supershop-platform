@@ -1,5 +1,6 @@
 import { sql } from 'drizzle-orm';
 import {
+  bigint,
   boolean,
   check,
   foreignKey,
@@ -552,5 +553,213 @@ export const stockReservations = pgTable(
       .on(table.tenantId, table.branchId, table.branchProductId)
       .where(sql`${table.status} = 'active'`),
     check('stock_reservations_quantity_positive', sql`${table.quantity} > 0`),
+  ],
+);
+
+// --- Day 5: Cart, server quote, COD/pickup checkout & orders ---
+
+export const cartStatusEnum = pgEnum('cart_status', ['active', 'converted', 'abandoned']);
+export const fulfillmentMethodEnum = pgEnum('fulfillment_method', ['delivery', 'pickup']);
+export const paymentMethodEnum = pgEnum('payment_method', ['cod', 'pay_at_pickup']);
+export const orderStatusEnum = pgEnum('order_status', [
+  'pending',
+  'confirmed',
+  'processing',
+  'ready_for_pickup',
+  'completed',
+  'cancelled',
+]);
+export const paymentStatusEnum = pgEnum('payment_status', ['unpaid', 'paid', 'refunded']);
+
+export const carts = pgTable(
+  'carts',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    tenantId: uuid('tenant_id')
+      .notNull()
+      .references(() => tenants.id, { onDelete: 'restrict' }),
+    customerId: uuid('customer_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'restrict' }),
+    branchId: uuid('branch_id').notNull(),
+    status: cartStatusEnum('status').notNull().default('active'),
+    version: integer('version').notNull().default(1),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    foreignKey({
+      name: 'carts_tenant_branch_fk',
+      columns: [table.tenantId, table.branchId],
+      foreignColumns: [branches.tenantId, branches.id],
+    }).onDelete('restrict'),
+    unique('carts_tenant_id_unique').on(table.tenantId, table.id),
+    uniqueIndex('carts_active_tenant_customer_branch_unique')
+      .on(table.tenantId, table.customerId, table.branchId)
+      .where(sql`${table.status} = 'active'`),
+    index('carts_tenant_customer_idx').on(table.tenantId, table.customerId),
+    check('carts_version_positive', sql`${table.version} >= 1`),
+  ],
+);
+
+export const cartItems = pgTable(
+  'cart_items',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    tenantId: uuid('tenant_id')
+      .notNull()
+      .references(() => tenants.id, { onDelete: 'restrict' }),
+    cartId: uuid('cart_id').notNull(),
+    branchId: uuid('branch_id').notNull(),
+    branchProductId: uuid('branch_product_id').notNull(),
+    quantity: numeric('quantity', { precision: 12, scale: 3 }).notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    foreignKey({
+      name: 'cart_items_tenant_cart_fk',
+      columns: [table.tenantId, table.cartId],
+      foreignColumns: [carts.tenantId, carts.id],
+    }).onDelete('cascade'),
+    foreignKey({
+      name: 'cart_items_tenant_branch_fk',
+      columns: [table.tenantId, table.branchId],
+      foreignColumns: [branches.tenantId, branches.id],
+    }).onDelete('restrict'),
+    foreignKey({
+      name: 'cart_items_tenant_branch_product_fk',
+      columns: [table.tenantId, table.branchProductId],
+      foreignColumns: [branchProducts.tenantId, branchProducts.id],
+    }).onDelete('restrict'),
+    uniqueIndex('cart_items_cart_branch_product_unique').on(table.cartId, table.branchProductId),
+    index('cart_items_tenant_cart_idx').on(table.tenantId, table.cartId),
+    check('cart_items_quantity_positive', sql`${table.quantity} > 0`),
+  ],
+);
+
+export const orders = pgTable(
+  'orders',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    tenantId: uuid('tenant_id')
+      .notNull()
+      .references(() => tenants.id, { onDelete: 'restrict' }),
+    branchId: uuid('branch_id').notNull(),
+    customerId: uuid('customer_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'restrict' }),
+    cartId: uuid('cart_id').notNull(),
+    orderNumber: varchar('order_number', { length: 40 }).notNull(),
+    fulfillmentMethod: fulfillmentMethodEnum('fulfillment_method').notNull(),
+    paymentMethod: paymentMethodEnum('payment_method').notNull(),
+    status: orderStatusEnum('status').notNull().default('pending'),
+    paymentStatus: paymentStatusEnum('payment_status').notNull().default('unpaid'),
+    currency: varchar('currency', { length: 3 }).notNull().default('BDT'),
+    subtotalMinor: bigint('subtotal_minor', { mode: 'number' }).notNull(),
+    discountMinor: bigint('discount_minor', { mode: 'number' }).notNull().default(0),
+    taxMinor: bigint('tax_minor', { mode: 'number' }).notNull().default(0),
+    deliveryFeeMinor: bigint('delivery_fee_minor', { mode: 'number' }).notNull().default(0),
+    totalMinor: bigint('total_minor', { mode: 'number' }).notNull(),
+    idempotencyKey: varchar('idempotency_key', { length: 128 }).notNull(),
+    notes: text('notes'),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    foreignKey({
+      name: 'orders_tenant_branch_fk',
+      columns: [table.tenantId, table.branchId],
+      foreignColumns: [branches.tenantId, branches.id],
+    }).onDelete('restrict'),
+    foreignKey({
+      name: 'orders_tenant_cart_fk',
+      columns: [table.tenantId, table.cartId],
+      foreignColumns: [carts.tenantId, carts.id],
+    }).onDelete('restrict'),
+    unique('orders_tenant_id_unique').on(table.tenantId, table.id),
+    uniqueIndex('orders_tenant_order_number_unique').on(table.tenantId, table.orderNumber),
+    uniqueIndex('orders_tenant_customer_idempotency_unique').on(
+      table.tenantId,
+      table.customerId,
+      table.idempotencyKey,
+    ),
+    index('orders_tenant_customer_created_idx').on(
+      table.tenantId,
+      table.customerId,
+      table.createdAt,
+    ),
+    index('orders_tenant_branch_status_idx').on(table.tenantId, table.branchId, table.status),
+    check('orders_subtotal_non_negative', sql`${table.subtotalMinor} >= 0`),
+    check('orders_total_non_negative', sql`${table.totalMinor} >= 0`),
+  ],
+);
+
+export const orderItems = pgTable(
+  'order_items',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    tenantId: uuid('tenant_id')
+      .notNull()
+      .references(() => tenants.id, { onDelete: 'restrict' }),
+    orderId: uuid('order_id').notNull(),
+    branchProductId: uuid('branch_product_id').notNull(),
+    productName: varchar('product_name', { length: 255 }).notNull(),
+    variantName: varchar('variant_name', { length: 255 }),
+    sku: varchar('sku', { length: 100 }),
+    quantity: numeric('quantity', { precision: 12, scale: 3 }).notNull(),
+    unitPriceMinor: bigint('unit_price_minor', { mode: 'number' }).notNull(),
+    discountMinor: bigint('discount_minor', { mode: 'number' }).notNull().default(0),
+    taxMinor: bigint('tax_minor', { mode: 'number' }).notNull().default(0),
+    lineTotalMinor: bigint('line_total_minor', { mode: 'number' }).notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    foreignKey({
+      name: 'order_items_tenant_order_fk',
+      columns: [table.tenantId, table.orderId],
+      foreignColumns: [orders.tenantId, orders.id],
+    }).onDelete('cascade'),
+    foreignKey({
+      name: 'order_items_tenant_branch_product_fk',
+      columns: [table.tenantId, table.branchProductId],
+      foreignColumns: [branchProducts.tenantId, branchProducts.id],
+    }).onDelete('restrict'),
+    index('order_items_tenant_order_idx').on(table.tenantId, table.orderId),
+    check('order_items_quantity_positive', sql`${table.quantity} > 0`),
+    check('order_items_unit_price_non_negative', sql`${table.unitPriceMinor} >= 0`),
+    check('order_items_line_total_non_negative', sql`${table.lineTotalMinor} >= 0`),
+  ],
+);
+
+export const idempotencyKeys = pgTable(
+  'idempotency_keys',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    tenantId: uuid('tenant_id')
+      .notNull()
+      .references(() => tenants.id, { onDelete: 'restrict' }),
+    customerId: uuid('customer_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'restrict' }),
+    idempotencyKey: varchar('idempotency_key', { length: 128 }).notNull(),
+    requestHash: varchar('request_hash', { length: 64 }).notNull(),
+    resourceType: varchar('resource_type', { length: 30 }).notNull(),
+    resourceId: uuid('resource_id'),
+    responseStatus: integer('response_status'),
+    responseBody: jsonb('response_body'),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    uniqueIndex('idempotency_keys_tenant_customer_key_unique').on(
+      table.tenantId,
+      table.customerId,
+      table.idempotencyKey,
+    ),
+    index('idempotency_keys_tenant_resource_idx').on(
+      table.tenantId,
+      table.resourceType,
+      table.resourceId,
+    ),
   ],
 );

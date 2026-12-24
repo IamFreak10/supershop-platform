@@ -9,6 +9,7 @@ import { DatabaseModule } from './modules/database/database.module';
 import { IdentityModule } from './modules/identity/identity.module';
 import { InventoryModule } from './modules/inventory/inventory.module';
 import { StaffModule } from './modules/staff/staff.module';
+import { StoreModule } from './modules/store/store.module';
 import { TenancyModule } from './modules/tenancy/tenancy.module';
 
 @Module({
@@ -22,6 +23,7 @@ import { TenancyModule } from './modules/tenancy/tenancy.module';
     BranchesModule,
     CatalogModule,
     InventoryModule,
+    StoreModule,
     StaffModule,
   ],
   controllers: [AppController],

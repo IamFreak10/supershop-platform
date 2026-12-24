@@ -407,3 +407,88 @@ export const transitionReservationRequestSchema = z
   })
   .strip();
 export type TransitionReservationRequest = z.infer<typeof transitionReservationRequestSchema>;
+
+// --- Day 5: Cart, server quote, COD/pickup checkout & orders ---
+
+export const safeMinorMoneySchema = z
+  .number()
+  .int()
+  .min(0)
+  .refine(Number.isSafeInteger, 'Amount must be a safe integer in minor units.');
+
+export const cartStatusSchema = z.enum(['active', 'converted', 'abandoned']);
+export type CartStatus = z.infer<typeof cartStatusSchema>;
+
+export const fulfillmentMethodSchema = z.enum(['delivery', 'pickup']);
+export type FulfillmentMethod = z.infer<typeof fulfillmentMethodSchema>;
+
+export const paymentMethodSchema = z.enum(['cod', 'pay_at_pickup']);
+export type PaymentMethod = z.infer<typeof paymentMethodSchema>;
+
+export const orderStatusSchema = z.enum([
+  'pending',
+  'confirmed',
+  'processing',
+  'ready_for_pickup',
+  'completed',
+  'cancelled',
+]);
+export type OrderStatus = z.infer<typeof orderStatusSchema>;
+
+export const paymentStatusSchema = z.enum(['unpaid', 'paid', 'refunded']);
+export type PaymentStatus = z.infer<typeof paymentStatusSchema>;
+
+export const getCartQuerySchema = z.object({
+  branchId: uuidSchema,
+});
+export type GetCartQuery = z.infer<typeof getCartQuerySchema>;
+
+export const addCartItemRequestSchema = z
+  .object({
+    branchId: uuidSchema,
+    branchProductId: uuidSchema,
+    quantity: positiveQuantityDecimalSchema,
+    expectedVersion: z.number().int().min(1).optional(),
+  })
+  .strip();
+export type AddCartItemRequest = z.infer<typeof addCartItemRequestSchema>;
+
+export const updateCartItemRequestSchema = z
+  .object({
+    quantity: positiveQuantityDecimalSchema,
+    expectedVersion: z.number().int().min(1),
+  })
+  .strip();
+export type UpdateCartItemRequest = z.infer<typeof updateCartItemRequestSchema>;
+
+export const removeCartItemQuerySchema = z.object({
+  expectedVersion: z.coerce.number().int().min(1),
+});
+export type RemoveCartItemQuery = z.infer<typeof removeCartItemQuerySchema>;
+
+export const checkoutQuoteRequestSchema = z
+  .object({
+    cartId: uuidSchema,
+    expectedVersion: z.number().int().min(1),
+    fulfillmentMethod: fulfillmentMethodSchema,
+    pickupBranchId: uuidSchema.optional(),
+  })
+  .strip();
+export type CheckoutQuoteRequest = z.infer<typeof checkoutQuoteRequestSchema>;
+
+export const checkoutRequestSchema = z
+  .object({
+    cartId: uuidSchema,
+    expectedVersion: z.number().int().min(1),
+    fulfillmentMethod: fulfillmentMethodSchema,
+    paymentMethod: paymentMethodSchema,
+    pickupBranchId: uuidSchema.optional(),
+    notes: z.string().trim().max(500).optional(),
+  })
+  .strip();
+export type CheckoutRequest = z.infer<typeof checkoutRequestSchema>;
+
+export const storeOrdersQuerySchema = z.object({
+  limit: z.coerce.number().int().min(1).max(100).default(20),
+});
+export type StoreOrdersQuery = z.infer<typeof storeOrdersQuerySchema>;

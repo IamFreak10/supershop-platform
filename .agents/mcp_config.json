@@ -1,0 +1,14 @@
+{
+  "mcpServers": {
+    "supershop-ai-bridge": {
+      "command": "/home/iamfreak/.nvm/versions/node/v24.15.0/bin/node",
+      "args": [
+        "/home/iamfreak/Desktop/SaaS/tools/ai-bridge/dist/transports/stdio.js"
+      ],
+      "env": {
+        "PROJECT_ROOT": "/home/iamfreak/Desktop/SaaS/supershop-platform",
+        "COLLAB_DIR": "docs/ai-collaboration"
+      }
+    }
+  }
+}

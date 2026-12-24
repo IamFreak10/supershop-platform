@@ -19,6 +19,9 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm format:check
+      # Workspace packages are consumed through their package exports, which
+      # point at dist/*.d.ts. Build those packages before checking the API.
+      - run: pnpm --filter @supershop/config --filter @supershop/contracts --filter @supershop/database --filter @supershop/shared-types build
       - run: pnpm lint
       - run: pnpm typecheck
       - run: pnpm test

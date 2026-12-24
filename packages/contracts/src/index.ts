@@ -293,6 +293,23 @@ export const signedUploadRequestSchema = z
   .strip();
 export type SignedUploadRequest = z.infer<typeof signedUploadRequestSchema>;
 
+export const MAX_PRODUCT_IMAGES = 6;
+
+export const addProductImageRequestSchema = z
+  .object({
+    imageKey: z.string().trim().min(1).max(500),
+    variantId: uuidSchema.nullable().optional(),
+  })
+  .strip();
+export type AddProductImageRequest = z.infer<typeof addProductImageRequestSchema>;
+
+export const reorderProductImagesRequestSchema = z
+  .object({
+    imageIds: z.array(uuidSchema).min(1).max(MAX_PRODUCT_IMAGES),
+  })
+  .strip();
+export type ReorderProductImagesRequest = z.infer<typeof reorderProductImagesRequestSchema>;
+
 export const catalogQuerySchema = z.object({
   category: z.string().trim().max(120).optional(),
   search: z.string().trim().max(120).optional(),

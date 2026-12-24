@@ -15,6 +15,7 @@ export interface SignedUploadResult {
 
 export interface StorageAdapter {
   createSignedUploadUrl(input: SignedUploadInput): Promise<SignedUploadResult>;
+  getPublicUrl(objectKey: string): string;
 }
 
 export const STORAGE_ADAPTER = Symbol('STORAGE_ADAPTER');

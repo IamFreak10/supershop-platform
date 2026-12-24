@@ -4,7 +4,7 @@ Multi-tenant SuperShop commerce and fulfillment platform.
 
 ## Project progress
 
-The project is currently at the end of the MVP foundation and first customer-ordering slice. The backend foundations, catalog, inventory, cart, pricing and checkout services are implemented. The customer-facing applications are still starter shells, and merchant fulfillment is the next major backend slice.
+The project is currently at the end of the MVP foundation and first customer-ordering slice. The backend foundations, catalog, inventory, cart, pricing and checkout services are implemented. Sprint 06 is now in progress with the first customer-app visual slice implemented; merchant fulfillment remains the next backend slice.
 
 ```mermaid
 flowchart LR
@@ -26,21 +26,21 @@ flowchart LR
     class P6,P7,P8,P9 next;
 ```
 
-| Phase | Area | Status |
-| ----- | ---- | ------ |
-| 0 | Repository foundation, health checks and local infrastructure | ✅ Complete |
-| 1 | Identity, tenants, branches and RBAC | ✅ Complete |
-| 2 | Catalog, variants, pricing and availability | ✅ Complete |
-| 3 | Inventory ledger, reservations and auditing | ✅ Complete |
-| 4 | Cart, server-side pricing and COD/pickup checkout | ✅ Complete |
-| 5 | Merchant order queue and fulfillment state machine | 🔄 Next/current |
-| 6 | Customer storefront/app, order timeline and notifications | ⏳ Planned |
-| 7 | POS import and connector integration | ⏳ Planned |
-| 8–9 | SaaS operations, white-label and retention features | ⏳ Planned |
+| Phase | Area                                                          | Status          |
+| ----- | ------------------------------------------------------------- | --------------- |
+| 0     | Repository foundation, health checks and local infrastructure | ✅ Complete     |
+| 1     | Identity, tenants, branches and RBAC                          | ✅ Complete     |
+| 2     | Catalog, variants, pricing and availability                   | ✅ Complete     |
+| 3     | Inventory ledger, reservations and auditing                   | ✅ Complete     |
+| 4     | Cart, server-side pricing and COD/pickup checkout             | ✅ Complete     |
+| 5     | Merchant order queue and fulfillment state machine            | 🔄 Next/current |
+| 6     | Customer storefront/app, order timeline and notifications     | 🔄 In progress  |
+| 7     | POS import and connector integration                          | ⏳ Planned      |
+| 8–9   | SaaS operations, white-label and retention features           | ⏳ Planned      |
 
 ### Current visual application status
 
-The web and mobile apps are currently starter shells. For example, the [admin page](apps/admin-web/src/app/page.tsx) displays a setup message only. The next UI work will add product browsing, search/filtering, cart, checkout, guest/OTP checkout, order tracking and loading/empty/error states.
+The customer app now includes a visual demo flow for product browsing, search, product details, cart, checkout, order confirmation and order history. It runs in demo mode by default for visual testing. Configure `EXPO_PUBLIC_API_URL`, `EXPO_PUBLIC_TENANT_SLUG`, `EXPO_PUBLIC_BRANCH_ID` and `EXPO_PUBLIC_ACCESS_TOKEN` to connect it to the real API. The [admin page](apps/admin-web/src/app/page.tsx) and web storefront remain starter shells.
 
 **Last verified:** API typecheck passed and the API unit suite passed. Integration tests and full visual flows require the local PostgreSQL/Redis services to be available.
 
@@ -66,6 +66,14 @@ In another terminal, start the storefront:
 ```bash
 pnpm --filter @supershop/storefront dev
 ```
+
+To preview the Sprint 06 customer experience in Expo:
+
+```bash
+pnpm --filter @supershop/customer-app dev
+```
+
+Without Expo API environment variables, the customer app uses a local demo catalog so the visual flow can be tested immediately.
 
 Then verify:
 

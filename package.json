@@ -12,7 +12,10 @@
     "typecheck": "pnpm -r --if-present typecheck",
     "test": "pnpm -r --if-present test",
     "infra:up": "docker compose -f infrastructure/docker/docker-compose.yml up -d",
-    "infra:down": "docker compose -f infrastructure/docker/docker-compose.yml down"
+    "infra:down": "docker compose -f infrastructure/docker/docker-compose.yml down",
+    "db:generate": "pnpm --filter @supershop/database db:generate",
+    "db:migrate": "pnpm --filter @supershop/database db:migrate",
+    "db:seed": "pnpm --filter @supershop/database build && pnpm --filter @supershop/database db:seed"
   },
   "devDependencies": {
     "@types/node": "^22.10.2",

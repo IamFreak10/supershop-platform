@@ -3,6 +3,7 @@ import { AppController } from './app.controller';
 import { AccessControlModule } from './modules/access-control/access-control.module';
 import { AuditModule } from './modules/audit/audit.module';
 import { BranchesModule } from './modules/branches/branches.module';
+import { CatalogModule } from './modules/catalog/catalog.module';
 import { ConfigModule } from './modules/config/config.module';
 import { DatabaseModule } from './modules/database/database.module';
 import { IdentityModule } from './modules/identity/identity.module';
@@ -18,6 +19,7 @@ import { TenancyModule } from './modules/tenancy/tenancy.module';
     IdentityModule,
     TenancyModule,
     BranchesModule,
+    CatalogModule,
     StaffModule,
   ],
   controllers: [AppController],

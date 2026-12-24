@@ -253,3 +253,158 @@ export const auditLogs = pgTable(
     index('audit_logs_actor_idx').on(table.actorUserId),
   ],
 );
+
+// --- Day 3: Catalog, variants, and branch-specific pricing/availability ---
+
+export const categories = pgTable(
+  'categories',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    tenantId: uuid('tenant_id')
+      .notNull()
+      .references(() => tenants.id, { onDelete: 'restrict' }),
+    parentId: uuid('parent_id'),
+    name: varchar('name', { length: 120 }).notNull(),
+    slug: varchar('slug', { length: 120 }).notNull(),
+    sortOrder: numeric('sort_order', { precision: 10, scale: 0 }).notNull().default('0'),
+    isActive: boolean('is_active').notNull().default(true),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    uniqueIndex('categories_tenant_slug_unique').on(table.tenantId, table.slug),
+    unique('categories_tenant_id_unique').on(table.tenantId, table.id),
+    index('categories_tenant_active_idx').on(table.tenantId, table.isActive),
+  ],
+);
+
+export const products = pgTable(
+  'products',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    tenantId: uuid('tenant_id')
+      .notNull()
+      .references(() => tenants.id, { onDelete: 'restrict' }),
+    name: varchar('name', { length: 200 }).notNull(),
+    slug: varchar('slug', { length: 200 }).notNull(),
+    description: text('description'),
+    brand: varchar('brand', { length: 120 }),
+    barcode: varchar('barcode', { length: 80 }),
+    baseUnit: varchar('base_unit', { length: 32 }).notNull(),
+    imageUrl: text('image_url'),
+    imageKey: text('image_key'),
+    isActive: boolean('is_active').notNull().default(true),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    uniqueIndex('products_tenant_slug_unique').on(table.tenantId, table.slug),
+    uniqueIndex('products_tenant_barcode_unique')
+      .on(table.tenantId, table.barcode)
+      .where(sql`${table.barcode} is not null`),
+    unique('products_tenant_id_unique').on(table.tenantId, table.id),
+    index('products_tenant_active_idx').on(table.tenantId, table.isActive),
+  ],
+);
+
+export const productVariants = pgTable(
+  'product_variants',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    tenantId: uuid('tenant_id')
+      .notNull()
+      .references(() => tenants.id, { onDelete: 'restrict' }),
+    productId: uuid('product_id').notNull(),
+    sku: varchar('sku', { length: 80 }).notNull(),
+    variantName: varchar('variant_name', { length: 120 }).notNull(),
+    unitValue: numeric('unit_value', { precision: 12, scale: 3 }).notNull(),
+    unitLabel: varchar('unit_label', { length: 32 }).notNull(),
+    barcode: varchar('barcode', { length: 80 }),
+    isActive: boolean('is_active').notNull().default(true),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    foreignKey({
+      name: 'product_variants_tenant_product_fk',
+      columns: [table.tenantId, table.productId],
+      foreignColumns: [products.tenantId, products.id],
+    }).onDelete('cascade'),
+    uniqueIndex('product_variants_tenant_sku_unique').on(table.tenantId, table.sku),
+    unique('product_variants_tenant_id_unique').on(table.tenantId, table.id),
+    index('product_variants_product_idx').on(table.tenantId, table.productId),
+  ],
+);
+
+export const productCategoryLinks = pgTable(
+  'product_category_links',
+  {
+    tenantId: uuid('tenant_id')
+      .notNull()
+      .references(() => tenants.id, { onDelete: 'cascade' }),
+    productId: uuid('product_id').notNull(),
+    categoryId: uuid('category_id').notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.productId, table.categoryId] }),
+    foreignKey({
+      name: 'product_category_links_tenant_product_fk',
+      columns: [table.tenantId, table.productId],
+      foreignColumns: [products.tenantId, products.id],
+    }).onDelete('cascade'),
+    foreignKey({
+      name: 'product_category_links_tenant_category_fk',
+      columns: [table.tenantId, table.categoryId],
+      foreignColumns: [categories.tenantId, categories.id],
+    }).onDelete('cascade'),
+    index('product_category_links_category_idx').on(table.tenantId, table.categoryId),
+  ],
+);
+
+export const branchProducts = pgTable(
+  'branch_products',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    tenantId: uuid('tenant_id')
+      .notNull()
+      .references(() => tenants.id, { onDelete: 'restrict' }),
+    branchId: uuid('branch_id').notNull(),
+    productId: uuid('product_id').notNull(),
+    variantId: uuid('variant_id'),
+    sellingPrice: numeric('selling_price', { precision: 12, scale: 2 }).notNull(),
+    compareAtPrice: numeric('compare_at_price', { precision: 12, scale: 2 }),
+    isAvailable: boolean('is_available').notNull().default(true),
+    isSellable: boolean('is_sellable').notNull().default(true),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    foreignKey({
+      name: 'branch_products_tenant_branch_fk',
+      columns: [table.tenantId, table.branchId],
+      foreignColumns: [branches.tenantId, branches.id],
+    }).onDelete('cascade'),
+    foreignKey({
+      name: 'branch_products_tenant_product_fk',
+      columns: [table.tenantId, table.productId],
+      foreignColumns: [products.tenantId, products.id],
+    }).onDelete('cascade'),
+    foreignKey({
+      name: 'branch_products_tenant_variant_fk',
+      columns: [table.tenantId, table.variantId],
+      foreignColumns: [productVariants.tenantId, productVariants.id],
+    }).onDelete('cascade'),
+    uniqueIndex('branch_products_branch_product_base_unique')
+      .on(table.branchId, table.productId)
+      .where(sql`${table.variantId} is null`),
+    uniqueIndex('branch_products_branch_product_variant_unique')
+      .on(table.branchId, table.productId, table.variantId)
+      .where(sql`${table.variantId} is not null`),
+    unique('branch_products_tenant_id_unique').on(table.tenantId, table.id),
+    index('branch_products_tenant_branch_avail_idx').on(
+      table.tenantId,
+      table.branchId,
+      table.isAvailable,
+    ),
+  ],
+);

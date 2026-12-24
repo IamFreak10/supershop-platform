@@ -181,3 +181,121 @@ export const updateStaffRequestSchema = z
   })
   .strip();
 export type UpdateStaffRequest = z.infer<typeof updateStaffRequestSchema>;
+
+// --- Day 3: Catalog & branch pricing ---
+
+export const moneyDecimalSchema = z
+  .string()
+  .trim()
+  .regex(/^\d+(\.\d{1,2})?$/, 'Money must be a non-negative decimal string with up to 2 places.');
+
+export const slugSchema = z
+  .string()
+  .trim()
+  .min(2)
+  .max(120)
+  .regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/, 'Slug must be lowercase kebab-case.');
+
+export const createCategoryRequestSchema = z
+  .object({
+    name: z.string().trim().min(2).max(120),
+    slug: slugSchema,
+    parentId: uuidSchema.nullable().optional(),
+    sortOrder: z.number().int().min(0).max(10000).optional(),
+    isActive: z.boolean().optional(),
+  })
+  .strip();
+export type CreateCategoryRequest = z.infer<typeof createCategoryRequestSchema>;
+
+export const updateCategoryRequestSchema = z
+  .object({
+    name: z.string().trim().min(2).max(120).optional(),
+    parentId: uuidSchema.nullable().optional(),
+    sortOrder: z.number().int().min(0).max(10000).optional(),
+    isActive: z.boolean().optional(),
+  })
+  .strip();
+export type UpdateCategoryRequest = z.infer<typeof updateCategoryRequestSchema>;
+
+export const createProductRequestSchema = z
+  .object({
+    name: z.string().trim().min(2).max(200),
+    slug: slugSchema,
+    description: z.string().trim().max(2000).nullable().optional(),
+    brand: z.string().trim().max(120).nullable().optional(),
+    barcode: z.string().trim().max(80).nullable().optional(),
+    baseUnit: z.string().trim().min(1).max(32),
+    imageUrl: z.string().url().nullable().optional(),
+    imageKey: z.string().trim().max(500).nullable().optional(),
+    isActive: z.boolean().optional(),
+    categoryIds: z.array(uuidSchema).default([]),
+  })
+  .strip();
+export type CreateProductRequest = z.infer<typeof createProductRequestSchema>;
+
+export const updateProductRequestSchema = z
+  .object({
+    name: z.string().trim().min(2).max(200).optional(),
+    description: z.string().trim().max(2000).nullable().optional(),
+    brand: z.string().trim().max(120).nullable().optional(),
+    barcode: z.string().trim().max(80).nullable().optional(),
+    baseUnit: z.string().trim().min(1).max(32).optional(),
+    imageUrl: z.string().url().nullable().optional(),
+    imageKey: z.string().trim().max(500).nullable().optional(),
+    isActive: z.boolean().optional(),
+    categoryIds: z.array(uuidSchema).optional(),
+  })
+  .strip();
+export type UpdateProductRequest = z.infer<typeof updateProductRequestSchema>;
+
+export const createVariantRequestSchema = z
+  .object({
+    sku: z
+      .string()
+      .trim()
+      .min(2)
+      .max(80)
+      .transform((v) => v.toUpperCase()),
+    variantName: z.string().trim().min(1).max(120),
+    unitValue: z
+      .string()
+      .trim()
+      .regex(/^\d+(\.\d{1,3})?$/, 'Unit value must be a non-negative decimal.'),
+    unitLabel: z.string().trim().min(1).max(32),
+    barcode: z.string().trim().max(80).nullable().optional(),
+    isActive: z.boolean().optional(),
+  })
+  .strip();
+export type CreateVariantRequest = z.infer<typeof createVariantRequestSchema>;
+
+export const upsertBranchProductRequestSchema = z
+  .object({
+    productId: uuidSchema,
+    variantId: uuidSchema.nullable().optional(),
+    sellingPrice: moneyDecimalSchema,
+    compareAtPrice: moneyDecimalSchema.nullable().optional(),
+    isAvailable: z.boolean().default(true),
+    isSellable: z.boolean().default(true),
+  })
+  .strip();
+export type UpsertBranchProductRequest = z.infer<typeof upsertBranchProductRequestSchema>;
+
+export const signedUploadRequestSchema = z
+  .object({
+    fileName: z.string().trim().min(1).max(160),
+    contentType: z.enum(['image/jpeg', 'image/png', 'image/webp']),
+    sizeBytes: z
+      .number()
+      .int()
+      .positive()
+      .max(5 * 1024 * 1024),
+  })
+  .strip();
+export type SignedUploadRequest = z.infer<typeof signedUploadRequestSchema>;
+
+export const catalogQuerySchema = z.object({
+  category: z.string().trim().max(120).optional(),
+  search: z.string().trim().max(120).optional(),
+  limit: z.coerce.number().int().min(1).max(100).default(50),
+});
+export type CatalogQuery = z.infer<typeof catalogQuerySchema>;

@@ -11,8 +11,13 @@ import {
 import {
   branches,
   branchMembers,
+  branchProducts,
+  categories,
   memberRoles,
   permissions,
+  productCategoryLinks,
+  products,
+  productVariants,
   rolePermissions,
   roles,
   tenantMembers,
@@ -208,7 +213,7 @@ export async function runSeed(): Promise<void> {
         'Sadar Road, Barishal',
         '+8801700000001',
       );
-      await ensureBranch(
+      const branchA2Id = await ensureBranch(
         tx as unknown as Database,
         tenantId,
         'BAR-02',
@@ -276,6 +281,139 @@ export async function runSeed(): Promise<void> {
         .onConflictDoNothing({
           target: [branchMembers.branchId, branchMembers.tenantMemberId],
         });
+
+      // Seed minimal catalog demo items (idempotent)
+      const [existingCatRice] = await tx
+        .select({ id: categories.id })
+        .from(categories)
+        .where(and(eq(categories.tenantId, tenantId), eq(categories.slug, 'rice-and-grains')));
+      let riceCatId = existingCatRice?.id;
+      if (!riceCatId) {
+        const [inserted] = await tx
+          .insert(categories)
+          .values({ tenantId, name: 'Rice & Grains', slug: 'rice-and-grains', sortOrder: '1' })
+          .returning({ id: categories.id });
+        riceCatId = inserted?.id;
+      }
+
+      const [existingCatEggs] = await tx
+        .select({ id: categories.id })
+        .from(categories)
+        .where(and(eq(categories.tenantId, tenantId), eq(categories.slug, 'dairy-and-eggs')));
+      let eggsCatId = existingCatEggs?.id;
+      if (!eggsCatId) {
+        const [inserted] = await tx
+          .insert(categories)
+          .values({ tenantId, name: 'Dairy & Eggs', slug: 'dairy-and-eggs', sortOrder: '2' })
+          .returning({ id: categories.id });
+        eggsCatId = inserted?.id;
+      }
+
+      const seedProducts = [
+        {
+          slug: 'rice-5kg',
+          name: 'Miniket Rice 5kg',
+          baseUnit: 'pack',
+          sku: 'GB-RICE-5KG',
+          variantName: '5 kg bag',
+          unitValue: '5.000',
+          unitLabel: 'kg',
+          categoryId: riceCatId,
+          priceA1: '450.00',
+          priceA2: '465.00',
+        },
+        {
+          slug: 'eggs-12-pcs',
+          name: 'Farm Eggs 12 pcs',
+          baseUnit: 'pack',
+          sku: 'GB-EGGS-12',
+          variantName: '12 pieces',
+          unitValue: '12.000',
+          unitLabel: 'pcs',
+          categoryId: eggsCatId,
+          priceA1: '150.00',
+          priceA2: '155.00',
+        },
+      ];
+
+      for (const item of seedProducts) {
+        const [existingProd] = await tx
+          .select({ id: products.id })
+          .from(products)
+          .where(and(eq(products.tenantId, tenantId), eq(products.slug, item.slug)));
+        let productId = existingProd?.id;
+        if (!productId) {
+          const [createdProd] = await tx
+            .insert(products)
+            .values({
+              tenantId,
+              slug: item.slug,
+              name: item.name,
+              baseUnit: item.baseUnit,
+              isActive: true,
+            })
+            .returning({ id: products.id });
+          productId = createdProd?.id;
+        }
+        if (!productId) continue;
+
+        if (item.categoryId) {
+          await tx
+            .insert(productCategoryLinks)
+            .values({ tenantId, productId, categoryId: item.categoryId })
+            .onConflictDoNothing();
+        }
+
+        const [existingVar] = await tx
+          .select({ id: productVariants.id })
+          .from(productVariants)
+          .where(and(eq(productVariants.tenantId, tenantId), eq(productVariants.sku, item.sku)));
+        let variantId = existingVar?.id;
+        if (!variantId) {
+          const [createdVar] = await tx
+            .insert(productVariants)
+            .values({
+              tenantId,
+              productId,
+              sku: item.sku,
+              variantName: item.variantName,
+              unitValue: item.unitValue,
+              unitLabel: item.unitLabel,
+              isActive: true,
+            })
+            .returning({ id: productVariants.id });
+          variantId = createdVar?.id;
+        }
+        if (!variantId) continue;
+
+        for (const [branchId, sellingPrice] of [
+          [branchA1Id, item.priceA1],
+          [branchA2Id, item.priceA2],
+        ] as const) {
+          const [existingBp] = await tx
+            .select({ id: branchProducts.id })
+            .from(branchProducts)
+            .where(
+              and(
+                eq(branchProducts.tenantId, tenantId),
+                eq(branchProducts.branchId, branchId),
+                eq(branchProducts.productId, productId),
+                eq(branchProducts.variantId, variantId),
+              ),
+            );
+          if (!existingBp) {
+            await tx.insert(branchProducts).values({
+              tenantId,
+              branchId,
+              productId,
+              variantId,
+              sellingPrice,
+              isAvailable: true,
+              isSellable: true,
+            });
+          }
+        }
+      }
     });
     console.log('Seed completed: system RBAC roles/permissions and demo tenant green-basket.');
   } finally {

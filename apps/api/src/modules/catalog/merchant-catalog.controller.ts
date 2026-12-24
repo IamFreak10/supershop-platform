@@ -1,16 +1,31 @@
-import { Body, Controller, Get, Param, Patch, Post, Put, Req, UseGuards } from '@nestjs/common';
 import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  Param,
+  Patch,
+  Post,
+  Put,
+  Req,
+  UseGuards,
+} from '@nestjs/common';
+import {
+  addProductImageRequestSchema,
   createCategoryRequestSchema,
   createProductRequestSchema,
   createVariantRequestSchema,
+  reorderProductImagesRequestSchema,
   signedUploadRequestSchema,
   updateCategoryRequestSchema,
   updateProductRequestSchema,
   upsertBranchProductRequestSchema,
   uuidSchema,
+  type AddProductImageRequest,
   type CreateCategoryRequest,
   type CreateProductRequest,
   type CreateVariantRequest,
+  type ReorderProductImagesRequest,
   type SignedUploadRequest,
   type UpdateCategoryRequest,
   type UpdateProductRequest,
@@ -116,6 +131,50 @@ export class MerchantCatalogController {
   ) {
     if (!request.tenantContext) throw DomainError.forbidden();
     return this.catalogService.createVariant(request.tenantContext, productId, body, request.ip);
+  }
+
+  @Post('products/:productId/images')
+  @RequirePermission('product.update')
+  addProductImage(
+    @Req() request: Request,
+    @Param('productId', new ZodValidationPipe(uuidSchema)) productId: string,
+    @Body(new ZodValidationPipe(addProductImageRequestSchema)) body: AddProductImageRequest,
+  ) {
+    if (!request.tenantContext) throw DomainError.forbidden();
+    return this.catalogService.addProductImage(request.tenantContext, productId, body, request.ip);
+  }
+
+  @Put('products/:productId/images/order')
+  @RequirePermission('product.update')
+  reorderProductImages(
+    @Req() request: Request,
+    @Param('productId', new ZodValidationPipe(uuidSchema)) productId: string,
+    @Body(new ZodValidationPipe(reorderProductImagesRequestSchema))
+    body: ReorderProductImagesRequest,
+  ) {
+    if (!request.tenantContext) throw DomainError.forbidden();
+    return this.catalogService.reorderProductImages(
+      request.tenantContext,
+      productId,
+      body,
+      request.ip,
+    );
+  }
+
+  @Delete('products/:productId/images/:imageId')
+  @RequirePermission('product.update')
+  deleteProductImage(
+    @Req() request: Request,
+    @Param('productId', new ZodValidationPipe(uuidSchema)) productId: string,
+    @Param('imageId', new ZodValidationPipe(uuidSchema)) imageId: string,
+  ) {
+    if (!request.tenantContext) throw DomainError.forbidden();
+    return this.catalogService.deleteProductImage(
+      request.tenantContext,
+      productId,
+      imageId,
+      request.ip,
+    );
   }
 
   @Get('branches/:branchId/products')

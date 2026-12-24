@@ -1,13 +1,16 @@
 import { Inject, Injectable } from '@nestjs/common';
-import type {
-  CatalogQuery,
-  CreateCategoryRequest,
-  CreateProductRequest,
-  CreateVariantRequest,
-  SignedUploadRequest,
-  UpdateCategoryRequest,
-  UpdateProductRequest,
-  UpsertBranchProductRequest,
+import {
+  MAX_PRODUCT_IMAGES,
+  type AddProductImageRequest,
+  type CatalogQuery,
+  type CreateCategoryRequest,
+  type CreateProductRequest,
+  type CreateVariantRequest,
+  type SignedUploadRequest,
+  type UpdateCategoryRequest,
+  type UpdateProductRequest,
+  type ReorderProductImagesRequest,
+  type UpsertBranchProductRequest,
 } from '@supershop/contracts';
 import {
   and,
@@ -19,6 +22,7 @@ import {
   inArray,
   isNull,
   productCategoryLinks,
+  productImages,
   products,
   productVariants,
   tenants,
@@ -199,7 +203,8 @@ export class CatalogService {
       )
       .orderBy(asc(productVariants.variantName));
 
-    return { ...product, variants };
+    const images = await this.listImages(this.dbConn.db, store.id, product.id);
+    return { ...product, variants, images };
   }
 
   // --- Merchant categories ---
@@ -383,6 +388,7 @@ export class CatalogService {
       ...product,
       categoryIds: catLinks.map((link) => link.categoryId),
       variants,
+      images: await this.listImages(this.dbConn.db, ctx.tenantId, product.id),
     };
   }
 
@@ -684,6 +690,132 @@ export class CatalogService {
     });
   }
 
+  // --- Product images ---
+
+  async addProductImage(
+    ctx: TenantContext,
+    productId: string,
+    input: AddProductImageRequest,
+    ipAddress?: string,
+  ) {
+    this.assertOwnProductImageKey(ctx.tenantId, input.imageKey);
+
+    return this.dbConn.db.transaction(async (tx) => {
+      const db = tx as unknown as Database;
+      await this.lockProduct(db, ctx.tenantId, productId);
+
+      if (input.variantId) {
+        const [variant] = await db
+          .select({ id: productVariants.id })
+          .from(productVariants)
+          .where(
+            and(
+              eq(productVariants.id, input.variantId),
+              eq(productVariants.tenantId, ctx.tenantId),
+              eq(productVariants.productId, productId),
+            ),
+          );
+        if (!variant) throw DomainError.badRequest('Variant does not belong to this product.');
+      }
+
+      const existing = await this.listImages(db, ctx.tenantId, productId);
+      if (existing.length >= MAX_PRODUCT_IMAGES) {
+        throw DomainError.badRequest(`A product can have at most ${MAX_PRODUCT_IMAGES} images.`);
+      }
+
+      const [duplicate] = await db
+        .select({ id: productImages.id })
+        .from(productImages)
+        .where(
+          and(eq(productImages.tenantId, ctx.tenantId), eq(productImages.imageKey, input.imageKey)),
+        );
+      if (duplicate) throw DomainError.badRequest('This image has already been added.');
+
+      const [created] = await db
+        .insert(productImages)
+        .values({
+          tenantId: ctx.tenantId,
+          productId,
+          variantId: input.variantId ?? null,
+          imageKey: input.imageKey,
+          imageUrl: this.storageAdapter.getPublicUrl(input.imageKey),
+          sortOrder: (existing.at(-1)?.sortOrder ?? -1) + 1,
+        })
+        .returning();
+      if (!created) throw new Error('Failed to add product image.');
+
+      await this.syncPrimaryImage(db, ctx.tenantId, productId);
+      await this.auditImageChange(ctx, productId, 'product.image_added', created.id, ipAddress, db);
+
+      return this.listImages(db, ctx.tenantId, productId);
+    });
+  }
+
+  async reorderProductImages(
+    ctx: TenantContext,
+    productId: string,
+    input: ReorderProductImagesRequest,
+    ipAddress?: string,
+  ) {
+    return this.dbConn.db.transaction(async (tx) => {
+      const db = tx as unknown as Database;
+      await this.lockProduct(db, ctx.tenantId, productId);
+
+      const existing = await this.listImages(db, ctx.tenantId, productId);
+      const requested = new Set(input.imageIds);
+      if (
+        requested.size !== input.imageIds.length ||
+        requested.size !== existing.length ||
+        !existing.every((image) => requested.has(image.id))
+      ) {
+        throw DomainError.badRequest(
+          'imageIds must list every image of this product exactly once.',
+        );
+      }
+
+      for (const [sortOrder, imageId] of input.imageIds.entries()) {
+        await db
+          .update(productImages)
+          .set({ sortOrder })
+          .where(and(eq(productImages.id, imageId), eq(productImages.tenantId, ctx.tenantId)));
+      }
+
+      await this.syncPrimaryImage(db, ctx.tenantId, productId);
+      await this.auditImageChange(ctx, productId, 'product.images_reordered', null, ipAddress, db);
+
+      return this.listImages(db, ctx.tenantId, productId);
+    });
+  }
+
+  async deleteProductImage(
+    ctx: TenantContext,
+    productId: string,
+    imageId: string,
+    ipAddress?: string,
+  ) {
+    return this.dbConn.db.transaction(async (tx) => {
+      const db = tx as unknown as Database;
+      await this.lockProduct(db, ctx.tenantId, productId);
+
+      const [deleted] = await db
+        .delete(productImages)
+        .where(
+          and(
+            eq(productImages.id, imageId),
+            eq(productImages.tenantId, ctx.tenantId),
+            eq(productImages.productId, productId),
+          ),
+        )
+        .returning({ id: productImages.id });
+      if (!deleted) throw DomainError.notFound('Image not found.');
+
+      await this.syncPrimaryImage(db, ctx.tenantId, productId);
+      await this.auditImageChange(ctx, productId, 'product.image_deleted', imageId, ipAddress, db);
+
+      return this.listImages(db, ctx.tenantId, productId);
+    });
+  }
+
   // --- Signed image upload ---
 
   createSignedUpload(ctx: TenantContext, input: SignedUploadRequest) {
@@ -704,6 +836,77 @@ export class CatalogService {
       throw DomainError.notFound('Store not found.');
     }
     return store;
+  }
+
+  private listImages(db: Database, tenantId: string, productId: string) {
+    return db
+      .select({
+        id: productImages.id,
+        variantId: productImages.variantId,
+        imageUrl: productImages.imageUrl,
+        sortOrder: productImages.sortOrder,
+      })
+      .from(productImages)
+      .where(and(eq(productImages.tenantId, tenantId), eq(productImages.productId, productId)))
+      .orderBy(asc(productImages.sortOrder), asc(productImages.createdAt));
+  }
+
+  /** Row lock so concurrent image changes cannot exceed the limit or collide on order. */
+  private async lockProduct(db: Database, tenantId: string, productId: string): Promise<void> {
+    const [product] = await db
+      .select({ id: products.id })
+      .from(products)
+      .where(and(eq(products.id, productId), eq(products.tenantId, tenantId)))
+      .for('update');
+    if (!product) throw DomainError.notFound('Product not found.');
+  }
+
+  /** products.image_url/image_key mirror the first image so existing readers keep working. */
+  private async syncPrimaryImage(db: Database, tenantId: string, productId: string): Promise<void> {
+    const [primary] = await db
+      .select({ imageUrl: productImages.imageUrl, imageKey: productImages.imageKey })
+      .from(productImages)
+      .where(and(eq(productImages.tenantId, tenantId), eq(productImages.productId, productId)))
+      .orderBy(asc(productImages.sortOrder), asc(productImages.createdAt))
+      .limit(1);
+    await db
+      .update(products)
+      .set({
+        imageUrl: primary?.imageUrl ?? null,
+        imageKey: primary?.imageKey ?? null,
+        updatedAt: new Date(),
+      })
+      .where(and(eq(products.id, productId), eq(products.tenantId, tenantId)));
+  }
+
+  private assertOwnProductImageKey(tenantId: string, imageKey: string): void {
+    const prefix = `tenants/${tenantId}/products/`;
+    const fileName = imageKey.slice(prefix.length);
+    if (!imageKey.startsWith(prefix) || !/^[0-9a-f-]{36}\.(jpg|png|webp)$/.test(fileName)) {
+      throw DomainError.badRequest('Invalid image key.');
+    }
+  }
+
+  private auditImageChange(
+    ctx: TenantContext,
+    productId: string,
+    action: string,
+    imageId: string | null,
+    ipAddress: string | undefined,
+    db: Database,
+  ) {
+    return this.auditService.record(
+      {
+        tenantId: ctx.tenantId,
+        actorUserId: ctx.userId,
+        action,
+        entityType: 'product',
+        entityId: productId,
+        afterData: { imageId },
+        ipAddress: ipAddress ?? null,
+      },
+      db,
+    );
   }
 
   private async assertCategoriesBelongToTenant(

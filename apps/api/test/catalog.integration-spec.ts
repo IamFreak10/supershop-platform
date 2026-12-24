@@ -369,4 +369,66 @@ describe('Day 3 — Catalog, variants and branch pricing (integration)', () => {
       .send({ fileName: 'bad.exe', contentType: 'application/octet-stream', sizeBytes: 100 })
       .expect(400);
   });
+
+  it('manages multiple product images with ordering, limits and tenant isolation', async () => {
+    const api = () => request(app.getHttpServer());
+    const owner = { Authorization: `Bearer ${ownerAToken}`, 'x-tenant-id': tenantAId };
+    const seller = { Authorization: `Bearer ${sellerAToken}`, 'x-tenant-id': tenantAId };
+    const key = (tenantId: string) => `tenants/${tenantId}/products/${randomUUID()}.jpg`;
+
+    const product = await api()
+      .post('/api/v1/merchant/products')
+      .set(owner)
+      .send({ name: 'Gallery item', slug: `gallery-${runSuffix}`, baseUnit: 'piece' })
+      .expect(201);
+    const base = `/api/v1/merchant/products/${product.body.id}`;
+
+    await api()
+      .post(`${base}/images`)
+      .set(seller)
+      .send({ imageKey: key(tenantAId) })
+      .expect(403);
+    await api()
+      .post(`${base}/images`)
+      .set(owner)
+      .send({ imageKey: key(tenantBId) })
+      .expect(400);
+    await api()
+      .post(`/api/v1/merchant/products/${productBId}/images`)
+      .set(owner)
+      .send({ imageKey: key(tenantAId) })
+      .expect(404);
+
+    let images: { id: string; imageUrl: string }[] = [];
+    for (let i = 0; i < 6; i += 1) {
+      const res = await api()
+        .post(`${base}/images`)
+        .set(owner)
+        .send({ imageKey: key(tenantAId) })
+        .expect(201);
+      images = res.body;
+    }
+    await api()
+      .post(`${base}/images`)
+      .set(owner)
+      .send({ imageKey: key(tenantAId) })
+      .expect(400);
+
+    const reversed = images.map((image) => image.id).reverse();
+    await api()
+      .put(`${base}/images/order`)
+      .set(owner)
+      .send({ imageIds: reversed.slice(1) })
+      .expect(400);
+    await api().put(`${base}/images/order`).set(owner).send({ imageIds: reversed }).expect(200);
+
+    let detail = await api().get(base).set(owner).expect(200);
+    expect(detail.body.images.map((image: { id: string }) => image.id)).toEqual(reversed);
+    expect(detail.body.imageUrl).toBe(images[5]?.imageUrl);
+
+    await api().delete(`${base}/images/${reversed[0]}`).set(owner).expect(200);
+    detail = await api().get(base).set(owner).expect(200);
+    expect(detail.body.images).toHaveLength(5);
+    expect(detail.body.imageUrl).toBe(images[4]?.imageUrl);
+  });
 });

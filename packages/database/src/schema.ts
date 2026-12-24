@@ -339,6 +339,37 @@ export const productVariants = pgTable(
   ],
 );
 
+export const productImages = pgTable(
+  'product_images',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    tenantId: uuid('tenant_id')
+      .notNull()
+      .references(() => tenants.id, { onDelete: 'restrict' }),
+    productId: uuid('product_id').notNull(),
+    variantId: uuid('variant_id'),
+    imageUrl: text('image_url').notNull(),
+    // Null only for images migrated from a URL-only products.image_url.
+    imageKey: text('image_key'),
+    sortOrder: integer('sort_order').notNull().default(0),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    foreignKey({
+      name: 'product_images_tenant_product_fk',
+      columns: [table.tenantId, table.productId],
+      foreignColumns: [products.tenantId, products.id],
+    }).onDelete('cascade'),
+    foreignKey({
+      name: 'product_images_tenant_variant_fk',
+      columns: [table.tenantId, table.variantId],
+      foreignColumns: [productVariants.tenantId, productVariants.id],
+    }).onDelete('cascade'),
+    uniqueIndex('product_images_tenant_key_unique').on(table.tenantId, table.imageKey),
+    index('product_images_product_idx').on(table.tenantId, table.productId, table.sortOrder),
+  ],
+);
+
 export const productCategoryLinks = pgTable(
   'product_category_links',
   {

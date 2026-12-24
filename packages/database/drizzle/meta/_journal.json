@@ -43,6 +43,13 @@
       "when": 1798136764421,
       "tag": "0005_phase5_fulfillment",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1798142523852,
+      "tag": "0006_medical_the_spike",
+      "breakpoints": true
     }
   ]
 }

@@ -1,6 +1,48 @@
 # SuperShop Platform
 
-Multi-tenant SuperShop commerce and fulfillment platform. This repository currently contains **Phase 0 only**: the workspace, development infrastructure, basic app shells, API health checks and CI.
+Multi-tenant SuperShop commerce and fulfillment platform.
+
+## Project progress
+
+The project is currently at the end of the MVP foundation and first customer-ordering slice. The backend foundations, catalog, inventory, cart, pricing and checkout services are implemented. The customer-facing applications are still starter shells, and merchant fulfillment is the next major backend slice.
+
+```mermaid
+flowchart LR
+    P0[Phase 0\nFoundation] --> P1[Phase 1\nIdentity, tenants & RBAC]
+    P1 --> P2[Phase 2\nCatalog & pricing]
+    P2 --> P3[Phase 3\nInventory ledger]
+    P3 --> P4[Phase 4\nCart & checkout]
+    P4 --> P5[Phase 5\nMerchant fulfillment]
+    P5 --> P6[Phase 6\nCustomer experience]
+    P6 --> P7[Phase 7\nPOS integration]
+    P7 --> P8[Phase 8\nSaaS operations]
+    P8 --> P9[Phase 9\nRetention & growth]
+
+    classDef done fill:#d1fae5,stroke:#059669,color:#064e3b;
+    classDef current fill:#fef3c7,stroke:#d97706,color:#78350f;
+    classDef next fill:#dbeafe,stroke:#2563eb,color:#1e3a8a;
+    class P0,P1,P2,P3,P4 done;
+    class P5 current;
+    class P6,P7,P8,P9 next;
+```
+
+| Phase | Area | Status |
+| ----- | ---- | ------ |
+| 0 | Repository foundation, health checks and local infrastructure | ✅ Complete |
+| 1 | Identity, tenants, branches and RBAC | ✅ Complete |
+| 2 | Catalog, variants, pricing and availability | ✅ Complete |
+| 3 | Inventory ledger, reservations and auditing | ✅ Complete |
+| 4 | Cart, server-side pricing and COD/pickup checkout | ✅ Complete |
+| 5 | Merchant order queue and fulfillment state machine | 🔄 Next/current |
+| 6 | Customer storefront/app, order timeline and notifications | ⏳ Planned |
+| 7 | POS import and connector integration | ⏳ Planned |
+| 8–9 | SaaS operations, white-label and retention features | ⏳ Planned |
+
+### Current visual application status
+
+The web and mobile apps are currently starter shells. For example, the [admin page](apps/admin-web/src/app/page.tsx) displays a setup message only. The next UI work will add product browsing, search/filtering, cart, checkout, guest/OTP checkout, order tracking and loading/empty/error states.
+
+**Last verified:** API typecheck passed and the API unit suite passed. Integration tests and full visual flows require the local PostgreSQL/Redis services to be available.
 
 ## Prerequisites
 
@@ -61,5 +103,5 @@ infrastructure/docker/  local PostgreSQL and Redis
 docs/       plans and architecture decisions
 ```
 
-See [the sprint plan](docs/SPRINT-PLAN.md) for the proposed six-day delivery sequence.
+See [the sprint plan](docs/SPRINT-PLAN.md) for the delivery sequence.
 All implementation work must follow the [AI agent development guide](docs/AI-AGENT-DEVELOPMENT-GUIDE.md).

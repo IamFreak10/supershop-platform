@@ -1,8 +1,10 @@
 import { sql } from 'drizzle-orm';
 import {
   boolean,
+  check,
   foreignKey,
   index,
+  integer,
   jsonb,
   numeric,
   pgEnum,
@@ -406,5 +408,149 @@ export const branchProducts = pgTable(
       table.branchId,
       table.isAvailable,
     ),
+  ],
+);
+
+// --- Day 4: Inventory ledger & atomic reservations ---
+
+export const inventoryTransactionTypeEnum = pgEnum('inventory_transaction_type', [
+  'opening',
+  'receive',
+  'adjustment',
+  'reserve',
+  'release',
+  'consume',
+  'return',
+  'waste',
+  'count',
+]);
+
+export const stockReservationStatusEnum = pgEnum('stock_reservation_status', [
+  'active',
+  'released',
+  'consumed',
+  'expired',
+]);
+
+export const inventoryBalances = pgTable(
+  'inventory_balances',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    tenantId: uuid('tenant_id')
+      .notNull()
+      .references(() => tenants.id, { onDelete: 'restrict' }),
+    branchId: uuid('branch_id').notNull(),
+    branchProductId: uuid('branch_product_id').notNull(),
+    onHandQty: numeric('on_hand_qty', { precision: 12, scale: 3 }).notNull().default('0.000'),
+    reservedQty: numeric('reserved_qty', { precision: 12, scale: 3 }).notNull().default('0.000'),
+    lowStockThreshold: numeric('low_stock_threshold', { precision: 12, scale: 3 }),
+    version: integer('version').notNull().default(1),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    foreignKey({
+      name: 'inventory_balances_tenant_branch_fk',
+      columns: [table.tenantId, table.branchId],
+      foreignColumns: [branches.tenantId, branches.id],
+    }).onDelete('cascade'),
+    foreignKey({
+      name: 'inventory_balances_tenant_branch_product_fk',
+      columns: [table.tenantId, table.branchProductId],
+      foreignColumns: [branchProducts.tenantId, branchProducts.id],
+    }).onDelete('cascade'),
+    unique('inventory_balances_branch_product_unique').on(table.branchProductId),
+    unique('inventory_balances_tenant_id_unique').on(table.tenantId, table.id),
+    index('inventory_balances_tenant_branch_bp_idx').on(
+      table.tenantId,
+      table.branchId,
+      table.branchProductId,
+    ),
+    check('inventory_balances_on_hand_non_negative', sql`${table.onHandQty} >= 0`),
+    check('inventory_balances_reserved_non_negative', sql`${table.reservedQty} >= 0`),
+    check(
+      'inventory_balances_reserved_lte_on_hand',
+      sql`${table.reservedQty} <= ${table.onHandQty}`,
+    ),
+  ],
+);
+
+export const inventoryTransactions = pgTable(
+  'inventory_transactions',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    tenantId: uuid('tenant_id')
+      .notNull()
+      .references(() => tenants.id, { onDelete: 'restrict' }),
+    branchId: uuid('branch_id').notNull(),
+    branchProductId: uuid('branch_product_id').notNull(),
+    transactionType: inventoryTransactionTypeEnum('transaction_type').notNull(),
+    quantityDelta: numeric('quantity_delta', { precision: 12, scale: 3 }).notNull(),
+    referenceType: varchar('reference_type', { length: 64 }),
+    referenceId: uuid('reference_id'),
+    actorUserId: uuid('actor_user_id').references(() => users.id, { onDelete: 'set null' }),
+    idempotencyKey: varchar('idempotency_key', { length: 128 }),
+    note: text('note'),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    foreignKey({
+      name: 'inventory_transactions_tenant_branch_fk',
+      columns: [table.tenantId, table.branchId],
+      foreignColumns: [branches.tenantId, branches.id],
+    }).onDelete('restrict'),
+    foreignKey({
+      name: 'inventory_transactions_tenant_branch_product_fk',
+      columns: [table.tenantId, table.branchProductId],
+      foreignColumns: [branchProducts.tenantId, branchProducts.id],
+    }).onDelete('restrict'),
+    uniqueIndex('inventory_transactions_tenant_idempotency_unique')
+      .on(table.tenantId, table.idempotencyKey)
+      .where(sql`${table.idempotencyKey} is not null`),
+    index('inventory_transactions_tenant_branch_bp_idx').on(
+      table.tenantId,
+      table.branchId,
+      table.branchProductId,
+      table.createdAt,
+    ),
+  ],
+);
+
+export const stockReservations = pgTable(
+  'stock_reservations',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    tenantId: uuid('tenant_id')
+      .notNull()
+      .references(() => tenants.id, { onDelete: 'restrict' }),
+    branchId: uuid('branch_id').notNull(),
+    branchProductId: uuid('branch_product_id').notNull(),
+    orderId: uuid('order_id'),
+    orderItemId: uuid('order_item_id'),
+    quantity: numeric('quantity', { precision: 12, scale: 3 }).notNull(),
+    status: stockReservationStatusEnum('status').notNull().default('active'),
+    idempotencyKey: varchar('idempotency_key', { length: 128 }),
+    expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    foreignKey({
+      name: 'stock_reservations_tenant_branch_fk',
+      columns: [table.tenantId, table.branchId],
+      foreignColumns: [branches.tenantId, branches.id],
+    }).onDelete('cascade'),
+    foreignKey({
+      name: 'stock_reservations_tenant_branch_product_fk',
+      columns: [table.tenantId, table.branchProductId],
+      foreignColumns: [branchProducts.tenantId, branchProducts.id],
+    }).onDelete('cascade'),
+    uniqueIndex('stock_reservations_tenant_idempotency_unique')
+      .on(table.tenantId, table.idempotencyKey)
+      .where(sql`${table.idempotencyKey} is not null`),
+    index('stock_reservations_active_idx')
+      .on(table.tenantId, table.branchId, table.branchProductId)
+      .where(sql`${table.status} = 'active'`),
+    check('stock_reservations_quantity_positive', sql`${table.quantity} > 0`),
   ],
 );

@@ -7,6 +7,7 @@ import { CatalogModule } from './modules/catalog/catalog.module';
 import { ConfigModule } from './modules/config/config.module';
 import { DatabaseModule } from './modules/database/database.module';
 import { IdentityModule } from './modules/identity/identity.module';
+import { InventoryModule } from './modules/inventory/inventory.module';
 import { StaffModule } from './modules/staff/staff.module';
 import { TenancyModule } from './modules/tenancy/tenancy.module';
 
@@ -20,6 +21,7 @@ import { TenancyModule } from './modules/tenancy/tenancy.module';
     TenancyModule,
     BranchesModule,
     CatalogModule,
+    InventoryModule,
     StaffModule,
   ],
   controllers: [AppController],

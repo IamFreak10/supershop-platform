@@ -4,6 +4,7 @@ export type DomainErrorCode =
   | 'FORBIDDEN'
   | 'NOT_FOUND'
   | 'CONFLICT'
+  | 'INSUFFICIENT_STOCK'
   | 'TOO_MANY_REQUESTS'
   | 'TENANT_SELECTION_REQUIRED'
   | 'SERVICE_UNAVAILABLE';
@@ -43,6 +44,13 @@ export class DomainError extends Error {
 
   static conflict(message: string): DomainError {
     return new DomainError(409, 'CONFLICT', message);
+  }
+
+  static insufficientStock(
+    message = 'Insufficient available stock.',
+    details: Record<string, unknown> = {},
+  ): DomainError {
+    return new DomainError(409, 'INSUFFICIENT_STOCK', message, details);
   }
 
   static tooManyRequests(message = 'Too many attempts. Please try again later.'): DomainError {

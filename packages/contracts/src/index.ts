@@ -299,3 +299,111 @@ export const catalogQuerySchema = z.object({
   limit: z.coerce.number().int().min(1).max(100).default(50),
 });
 export type CatalogQuery = z.infer<typeof catalogQuerySchema>;
+
+// --- Day 4: Inventory ledger & atomic reservations ---
+
+export const quantityDecimalSchema = z
+  .string()
+  .trim()
+  .regex(/^\d+(\.\d{1,3})?$/, 'Quantity must be a non-negative decimal with up to 3 places.');
+
+export const positiveQuantityDecimalSchema = quantityDecimalSchema.refine(
+  (value) => Number(value) > 0,
+  'Quantity must be greater than zero.',
+);
+
+export const signedQuantityDecimalSchema = z
+  .string()
+  .trim()
+  .regex(/^-?\d+(\.\d{1,3})?$/, 'Quantity delta must be a decimal with up to 3 places.')
+  .refine((value) => Number(value) !== 0, 'Quantity delta cannot be zero.');
+
+export const inventoryTransactionTypeSchema = z.enum([
+  'opening',
+  'receive',
+  'adjustment',
+  'reserve',
+  'release',
+  'consume',
+  'return',
+  'waste',
+  'count',
+]);
+export type InventoryTransactionType = z.infer<typeof inventoryTransactionTypeSchema>;
+
+export const manualInventoryTransactionTypeSchema = z.enum([
+  'opening',
+  'receive',
+  'adjustment',
+  'return',
+  'waste',
+  'count',
+]);
+export type ManualInventoryTransactionType = z.infer<typeof manualInventoryTransactionTypeSchema>;
+
+export const stockReservationStatusSchema = z.enum(['active', 'released', 'consumed', 'expired']);
+export type StockReservationStatus = z.infer<typeof stockReservationStatusSchema>;
+
+export const idempotencyKeySchema = z
+  .string()
+  .trim()
+  .min(4)
+  .max(128)
+  .regex(/^[A-Za-z0-9._:-]+$/, 'Idempotency key contains invalid characters.');
+
+export const inventoryQuerySchema = z.object({
+  branchProductId: uuidSchema.optional(),
+  lowStockOnly: z
+    .enum(['true', 'false'])
+    .optional()
+    .transform((v) => v === 'true'),
+  limit: z.coerce.number().int().min(1).max(100).default(50),
+});
+export type InventoryQuery = z.infer<typeof inventoryQuerySchema>;
+
+export const inventoryTransactionsQuerySchema = z.object({
+  branchProductId: uuidSchema.optional(),
+  limit: z.coerce.number().int().min(1).max(200).default(50),
+});
+export type InventoryTransactionsQuery = z.infer<typeof inventoryTransactionsQuerySchema>;
+
+export const updateInventoryThresholdRequestSchema = z
+  .object({
+    lowStockThreshold: quantityDecimalSchema.nullable(),
+  })
+  .strip();
+export type UpdateInventoryThresholdRequest = z.infer<typeof updateInventoryThresholdRequestSchema>;
+
+export const adjustInventoryRequestSchema = z
+  .object({
+    branchProductId: uuidSchema,
+    transactionType: manualInventoryTransactionTypeSchema,
+    quantityDelta: signedQuantityDecimalSchema,
+    idempotencyKey: idempotencyKeySchema,
+    referenceType: z.string().trim().max(64).optional(),
+    referenceId: uuidSchema.optional(),
+    note: z.string().trim().max(500).optional(),
+  })
+  .strip();
+export type AdjustInventoryRequest = z.infer<typeof adjustInventoryRequestSchema>;
+
+export const createReservationRequestSchema = z
+  .object({
+    branchProductId: uuidSchema,
+    quantity: positiveQuantityDecimalSchema,
+    idempotencyKey: idempotencyKeySchema,
+    orderId: uuidSchema.optional(),
+    orderItemId: uuidSchema.optional(),
+    ttlSeconds: z.number().int().min(30).max(86400).default(900),
+    note: z.string().trim().max(500).optional(),
+  })
+  .strip();
+export type CreateReservationRequest = z.infer<typeof createReservationRequestSchema>;
+
+export const transitionReservationRequestSchema = z
+  .object({
+    idempotencyKey: idempotencyKeySchema.optional(),
+    note: z.string().trim().max(500).optional(),
+  })
+  .strip();
+export type TransitionReservationRequest = z.infer<typeof transitionReservationRequestSchema>;

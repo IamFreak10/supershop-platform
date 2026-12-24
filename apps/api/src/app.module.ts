@@ -8,6 +8,7 @@ import { ConfigModule } from './modules/config/config.module';
 import { DatabaseModule } from './modules/database/database.module';
 import { IdentityModule } from './modules/identity/identity.module';
 import { InventoryModule } from './modules/inventory/inventory.module';
+import { FulfillmentModule } from './modules/fulfillment/fulfillment.module';
 import { StaffModule } from './modules/staff/staff.module';
 import { StoreModule } from './modules/store/store.module';
 import { TenancyModule } from './modules/tenancy/tenancy.module';
@@ -23,6 +24,7 @@ import { TenancyModule } from './modules/tenancy/tenancy.module';
     BranchesModule,
     CatalogModule,
     InventoryModule,
+    FulfillmentModule,
     StoreModule,
     StaffModule,
   ],

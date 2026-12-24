@@ -566,6 +566,7 @@ export const orderStatusEnum = pgEnum('order_status', [
   'confirmed',
   'processing',
   'ready_for_pickup',
+  'dispatched',
   'completed',
   'cancelled',
 ]);
@@ -663,6 +664,9 @@ export const orders = pgTable(
     totalMinor: bigint('total_minor', { mode: 'number' }).notNull(),
     idempotencyKey: varchar('idempotency_key', { length: 128 }).notNull(),
     notes: text('notes'),
+    handoverCodeHash: varchar('handover_code_hash', { length: 64 }),
+    handoverCodeExpiresAt: timestamp('handover_code_expires_at', { withTimezone: true }),
+    handoverCodeUsedAt: timestamp('handover_code_used_at', { withTimezone: true }),
     createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
     updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
   },
@@ -729,6 +733,34 @@ export const orderItems = pgTable(
     check('order_items_quantity_positive', sql`${table.quantity} > 0`),
     check('order_items_unit_price_non_negative', sql`${table.unitPriceMinor} >= 0`),
     check('order_items_line_total_non_negative', sql`${table.lineTotalMinor} >= 0`),
+  ],
+);
+
+export const orderStatusHistory = pgTable(
+  'order_status_history',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    tenantId: uuid('tenant_id')
+      .notNull()
+      .references(() => tenants.id, { onDelete: 'restrict' }),
+    orderId: uuid('order_id').notNull(),
+    fromStatus: orderStatusEnum('from_status'),
+    toStatus: orderStatusEnum('to_status').notNull(),
+    actorUserId: uuid('actor_user_id').references(() => users.id, { onDelete: 'set null' }),
+    reason: varchar('reason', { length: 500 }),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    foreignKey({
+      name: 'order_status_history_tenant_order_fk',
+      columns: [table.tenantId, table.orderId],
+      foreignColumns: [orders.tenantId, orders.id],
+    }).onDelete('cascade'),
+    index('order_status_history_tenant_order_created_idx').on(
+      table.tenantId,
+      table.orderId,
+      table.createdAt,
+    ),
   ],
 );
 

@@ -430,6 +430,7 @@ export const orderStatusSchema = z.enum([
   'confirmed',
   'processing',
   'ready_for_pickup',
+  'dispatched',
   'completed',
   'cancelled',
 ]);
@@ -492,3 +493,29 @@ export const storeOrdersQuerySchema = z.object({
   limit: z.coerce.number().int().min(1).max(100).default(20),
 });
 export type StoreOrdersQuery = z.infer<typeof storeOrdersQuerySchema>;
+
+export const merchantOrdersQuerySchema = z.object({
+  status: orderStatusSchema.optional(),
+  limit: z.coerce.number().int().min(1).max(100).default(50),
+});
+export type MerchantOrdersQuery = z.infer<typeof merchantOrdersQuerySchema>;
+
+export const orderTransitionRequestSchema = z
+  .object({
+    status: z.enum([
+      'confirmed',
+      'processing',
+      'ready_for_pickup',
+      'dispatched',
+      'completed',
+      'cancelled',
+    ]),
+    reason: z.string().trim().max(500).optional(),
+    handoverCode: z
+      .string()
+      .trim()
+      .regex(/^\d{6}$/)
+      .optional(),
+  })
+  .strip();
+export type OrderTransitionRequest = z.infer<typeof orderTransitionRequestSchema>;

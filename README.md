@@ -4,7 +4,7 @@ Multi-tenant SuperShop commerce and fulfillment platform.
 
 ## Project progress
 
-The project is currently at the end of the MVP foundation and first customer-ordering slice. The backend foundations, catalog, inventory, cart, pricing and checkout services are implemented. Sprint 06 is now in progress with the first customer-app visual slice implemented; merchant fulfillment remains the next backend slice.
+The project has completed the MVP foundation, customer ordering core, and merchant fulfillment slice. Phase 6 is now in progress with the first customer-app visual slice implemented; customer order timeline and notification work remain next.
 
 ```mermaid
 flowchart LR
@@ -21,28 +21,28 @@ flowchart LR
     classDef done fill:#d1fae5,stroke:#059669,color:#064e3b;
     classDef current fill:#fef3c7,stroke:#d97706,color:#78350f;
     classDef next fill:#dbeafe,stroke:#2563eb,color:#1e3a8a;
-    class P0,P1,P2,P3,P4 done;
-    class P5 current;
-    class P6,P7,P8,P9 next;
+    class P0,P1,P2,P3,P4,P5 done;
+    class P6 current;
+    class P7,P8,P9 next;
 ```
 
-| Phase | Area                                                          | Status          |
-| ----- | ------------------------------------------------------------- | --------------- |
-| 0     | Repository foundation, health checks and local infrastructure | ✅ Complete     |
-| 1     | Identity, tenants, branches and RBAC                          | ✅ Complete     |
-| 2     | Catalog, variants, pricing and availability                   | ✅ Complete     |
-| 3     | Inventory ledger, reservations and auditing                   | ✅ Complete     |
-| 4     | Cart, server-side pricing and COD/pickup checkout             | ✅ Complete     |
-| 5     | Merchant order queue and fulfillment state machine            | 🔄 Next/current |
-| 6     | Customer storefront/app, order timeline and notifications     | 🔄 In progress  |
-| 7     | POS import and connector integration                          | ⏳ Planned      |
-| 8–9   | SaaS operations, white-label and retention features           | ⏳ Planned      |
+| Phase | Area                                                          | Status         |
+| ----- | ------------------------------------------------------------- | -------------- |
+| 0     | Repository foundation, health checks and local infrastructure | ✅ Complete    |
+| 1     | Identity, tenants, branches and RBAC                          | ✅ Complete    |
+| 2     | Catalog, variants, pricing and availability                   | ✅ Complete    |
+| 3     | Inventory ledger, reservations and auditing                   | ✅ Complete    |
+| 4     | Cart, server-side pricing and COD/pickup checkout             | ✅ Complete    |
+| 5     | Merchant order queue and fulfillment state machine            | ✅ Complete    |
+| 6     | Customer storefront/app, order timeline and notifications     | 🔄 In progress |
+| 7     | POS import and connector integration                          | ⏳ Planned     |
+| 8–9   | SaaS operations, white-label and retention features           | ⏳ Planned     |
 
 ### Current visual application status
 
-The customer app now includes a visual demo flow for product browsing, search, product details, cart, checkout, order confirmation and order history. It runs in demo mode by default for visual testing. Configure `EXPO_PUBLIC_API_URL`, `EXPO_PUBLIC_TENANT_SLUG`, `EXPO_PUBLIC_BRANCH_ID` and `EXPO_PUBLIC_ACCESS_TOKEN` to connect it to the real API. The [admin page](apps/admin-web/src/app/page.tsx) and web storefront remain starter shells.
+The customer app now includes a visual demo flow for product browsing, search, product details, cart, checkout, order confirmation and order history. The merchant app includes a branch-scoped fulfillment queue with accept, picking, packing, pickup readiness, dispatch and handover completion actions. Both apps run in demo mode by default for visual testing. Configure `EXPO_PUBLIC_API_URL`, `EXPO_PUBLIC_TENANT_SLUG`, `EXPO_PUBLIC_BRANCH_ID` and `EXPO_PUBLIC_ACCESS_TOKEN` to connect them to the real API. The [admin page](apps/admin-web/src/app/page.tsx) and web storefront remain starter shells.
 
-**Last verified:** API typecheck passed and the API unit suite passed. Integration tests and full visual flows require the local PostgreSQL/Redis services to be available.
+**Last verified:** API unit tests (6 suites, 14 tests), API integration tests (4 suites, 20 tests), package typechecks, and the Phase 5 fulfillment flow passed with local PostgreSQL and Redis available.
 
 ## Prerequisites
 

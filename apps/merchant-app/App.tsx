@@ -6,6 +6,7 @@ import {
   ScrollView,
   StyleSheet,
   Text,
+  TextInput,
   View,
 } from 'react-native';
 import { fetchOrders, getMerchantConfig, transitionOrder, type MerchantOrder } from './src/api';
@@ -35,7 +36,6 @@ const demoOrders: MerchantOrder[] = [
 const nextAction: Record<string, { label: string; status: string } | undefined> = {
   pending: { label: 'Accept order', status: 'confirmed' },
   confirmed: { label: 'Start picking', status: 'processing' },
-  processing: { label: 'Mark packed', status: 'ready_for_pickup' },
 };
 const money = (minor: number, currency: string) => `${currency} ${(minor / 100).toFixed(2)}`;
 
@@ -48,6 +48,7 @@ export default function App() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [handoverCode, setHandoverCode] = useState<string | null>(null);
+  const [handoverInput, setHandoverInput] = useState('');
   const refresh = async () => {
     if (!configured) return;
     setBusy(true);
@@ -63,7 +64,7 @@ export default function App() {
   useEffect(() => {
     void refresh();
   }, []);
-  const advance = async (order: MerchantOrder, status: string) => {
+  const advance = async (order: MerchantOrder, status: string, code?: string) => {
     if (!configured || !config.branchId) {
       setOrders((current) =>
         current.map((item) => (item.id === order.id ? { ...item, status } : item)),
@@ -73,8 +74,9 @@ export default function App() {
     setBusy(true);
     setError(null);
     try {
-      const result = await transitionOrder(config, config.branchId, order.id, status);
+      const result = await transitionOrder(config, config.branchId, order.id, status, code);
       setHandoverCode(result.handoverCode ?? null);
+      setHandoverInput('');
       await refresh();
     } catch (reason: unknown) {
       setError(reason instanceof Error ? reason.message : 'Could not update order.');
@@ -103,7 +105,16 @@ export default function App() {
           <Text style={styles.empty}>No orders in this branch.</Text>
         )}
         {orders.map((order) => {
-          const action = nextAction[order.status];
+          const action =
+            nextAction[order.status] ??
+            (order.status === 'processing'
+              ? order.fulfillmentMethod === 'pickup'
+                ? { label: 'Mark ready for pickup', status: 'ready_for_pickup' }
+                : { label: 'Dispatch order', status: 'dispatched' }
+              : order.status === 'ready_for_pickup' || order.status === 'dispatched'
+                ? { label: 'Complete handover', status: 'completed' }
+                : undefined);
+          const needsCode = action?.status === 'completed';
           return (
             <View key={order.id} style={styles.card}>
               <View style={styles.row}>
@@ -114,11 +125,23 @@ export default function App() {
                 {order.fulfillmentMethod} · {order.paymentStatus} ·{' '}
                 {money(order.totalMinor, order.currency)}
               </Text>
+              {needsCode && (
+                <TextInput
+                  value={handoverInput}
+                  onChangeText={setHandoverInput}
+                  keyboardType="number-pad"
+                  maxLength={6}
+                  placeholder="6-digit handover code"
+                  style={styles.codeInput}
+                />
+              )}
               {action && (
                 <Pressable
                   style={styles.button}
-                  disabled={busy}
-                  onPress={() => void advance(order, action.status)}
+                  disabled={busy || (needsCode && handoverInput.length !== 6)}
+                  onPress={() =>
+                    void advance(order, action.status, needsCode ? handoverInput : undefined)
+                  }
                 >
                   <Text style={styles.buttonText}>{action.label}</Text>
                 </Pressable>
@@ -169,4 +192,12 @@ const styles = StyleSheet.create({
   code: { backgroundColor: '#fff7d6', borderRadius: 16, padding: 18, gap: 5 },
   codeLabel: { color: '#8a5b00', fontWeight: '700' },
   codeValue: { fontSize: 32, fontWeight: '900', letterSpacing: 5, color: '#8a5b00' },
+  codeInput: {
+    borderWidth: 1,
+    borderColor: '#b8cfca',
+    borderRadius: 10,
+    padding: 12,
+    color: '#102a2a',
+    backgroundColor: '#f8fffd',
+  },
 });

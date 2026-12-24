@@ -61,9 +61,10 @@ export function transitionOrder(
   branchId: string,
   orderId: string,
   status: string,
+  handoverCode?: string,
 ): Promise<{ orderId: string; status: string; handoverCode?: string }> {
   return request(config, `/merchant/branches/${branchId}/orders/${orderId}/transition`, {
     method: 'POST',
-    body: JSON.stringify({ status }),
+    body: JSON.stringify({ status, handoverCode }),
   });
 }

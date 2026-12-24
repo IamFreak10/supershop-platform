@@ -22,7 +22,7 @@ import { AuditService } from '../audit/audit.module';
 import { DATABASE_CONNECTION } from '../database/database.module';
 import type { TenantContext } from '../tenancy/tenancy.types';
 
-const transitions: Record<OrderStatus, readonly OrderStatus[]> = {
+export const FULFILLMENT_TRANSITIONS: Record<OrderStatus, readonly OrderStatus[]> = {
   pending: ['confirmed', 'cancelled'],
   confirmed: ['processing', 'cancelled'],
   processing: ['ready_for_pickup', 'dispatched'],
@@ -31,6 +31,10 @@ const transitions: Record<OrderStatus, readonly OrderStatus[]> = {
   completed: [],
   cancelled: [],
 };
+
+export function canTransitionOrder(from: OrderStatus, to: OrderStatus): boolean {
+  return FULFILLMENT_TRANSITIONS[from].includes(to);
+}
 
 @Injectable()
 export class FulfillmentService {
@@ -111,15 +115,15 @@ export class FulfillmentService {
         status: OrderStatus;
         fulfillment_method: 'delivery' | 'pickup';
         handover_code_hash: string | null;
-        handover_code_expires_at: Date | null;
-        handover_code_used_at: Date | null;
+        handover_code_expires_at: Date | string | null;
+        handover_code_used_at: Date | string | null;
       }>(sql`SELECT id, tenant_id, branch_id, status, fulfillment_method, handover_code_hash, handover_code_expires_at, handover_code_used_at
           FROM orders WHERE id = ${orderId} AND tenant_id = ${context.tenantId} AND branch_id = ${branchId} FOR UPDATE`);
       const order = locked.rows[0];
       if (!order) throw DomainError.notFound('Order not found.');
 
       const nextStatus = input.status as OrderStatus;
-      if (!transitions[order.status].includes(nextStatus)) {
+      if (!canTransitionOrder(order.status, nextStatus)) {
         throw DomainError.conflict(`Order cannot move from ${order.status} to ${nextStatus}.`);
       }
       if (nextStatus === 'dispatched' && order.fulfillment_method !== 'delivery') {
@@ -140,7 +144,7 @@ export class FulfillmentService {
         ) {
           throw DomainError.badRequest('A valid handover code is required.');
         }
-        if (order.handover_code_expires_at.getTime() <= now.getTime()) {
+        if (new Date(order.handover_code_expires_at).getTime() <= now.getTime()) {
           throw DomainError.conflict('The handover code has expired.');
         }
         if (this.hashCode(input.handoverCode) !== order.handover_code_hash) {

@@ -23,16 +23,66 @@ SuperShop is a multi-tenant commerce and fulfillment platform. The merchant app 
 4. Confirm handover without exposing or losing the one-time code.
 5. Recover from loading, empty, or network/error states without losing context.
 
-## Primary fulfillment journey
+## End-to-end operational workflows
 
-`Pending → Confirmed → Processing → Ready for pickup OR Dispatched → Completed`
+### 0. Open the branch workspace
 
-- Pending: merchant can **Accept order**.
-- Confirmed: merchant can **Start preparing** (API status: `processing`).
-- Processing: pickup can be marked `ready_for_pickup`; delivery can be marked `dispatched`.
-- Ready for pickup / dispatched: complete handover only after entering the valid six-digit code.
-- Completed: read-only completed state.
-- The API validates transitions and the handover credential. The client must not invent extra status transitions or treat local demo transitions as production behavior.
+1. Resolve the signed-in merchant, tenant, and configured active branch before showing live orders. The API scopes order reads and mutations to the tenant and branch; branch context must be visible so staff do not work the wrong location. Current app configuration pins one branch; true branch switching is not implemented yet.
+2. If required API configuration is missing, label the experience **Demo mode** and use clearly synthetic orders. Do not make demo interactions look like confirmed server actions.
+3. While loading, preserve the page frame and show a lightweight progress state. If loading fails, keep the current filter/search where possible and offer retry.
+
+### 1. Receive and triage an order
+
+1. New orders enter as `pending`; the list is newest-first from the API. Use a clear New count, a `pending` status label, and an age indicator to make urgent work scannable.
+2. Operator can search by order number and combine that search with status filters. The current app fetches at most 50 newest orders and searches that loaded set; do not imply an all-history/server-wide search until pagination or server-side search exists. A status filter is a view, not a state change.
+3. The compact card should answer: which order, what fulfillment method, how long it has waited, what amount/currency, and payment state. Do not claim paid unless `paymentStatus` says paid.
+4. Expanding a card reveals available order context and one primary next action. The current list response does not include line items; a richer order detail is a separate fetch and future UI slice.
+
+### 2. Accept or reject
+
+1. **Accept:** `pending → confirmed` through the explicit transition command. Disable the button immediately while the request is in flight, then refresh/update the order and show concise success feedback.
+2. **Reject/cancel:** `pending → cancelled` and `confirmed → cancelled` are valid server transitions with `order.reject` permission. This is not currently exposed in the app UI. If designed, use a secondary destructive action, confirmation, and optional reason; never make cancel the prominent accidental-tap action.
+3. Invalid or stale transitions can return a conflict. Refresh the order and explain that its status changed elsewhere instead of blindly retrying the same transition.
+
+### 3. Prepare and branch by fulfillment method
+
+1. `confirmed → processing` means staff have started picking/preparing. The action is permission-gated (`order.pick`).
+2. When preparation is complete, the fulfillment method determines the only valid next state:
+   - **Pickup:** `processing → ready_for_pickup` (`order.pack`).
+   - **Delivery:** `processing → dispatched` (`order.dispatch`).
+3. Do not offer both actions for the same order. Backend rejects a pickup dispatch or a delivery marked ready for pickup.
+4. On entering `ready_for_pickup` or `dispatched`, the API generates a random six-digit handover code and returns it once to the merchant, with a 30-minute expiry. Show it prominently with the order context, expiry, and a clear instruction to provide it to the customer. Do not log or persist the raw code in the app.
+
+### 4. Verify and complete handover
+
+1. At pickup/delivery handoff, staff open the matching ready/dispatched order and enter the customer's six-digit code.
+2. Use a numeric keyboard, six-digit length limit, visible entered digits, and keep **Complete handover** disabled until all six digits are entered.
+3. Submit `ready_for_pickup → completed` or `dispatched → completed` with the code (`order.complete`). The API validates hash, expiry, and one-time use.
+4. On success, show Completed and update the order. Never show the code again after successful completion.
+5. On invalid code, preserve the order and allow correction without falsely completing it. On expiry, explain that the code expired and provide a safe staff support/recovery path. The current API has no standalone code-regeneration operation, so the UI must not promise a resend/regenerate button.
+
+### 5. Handle connectivity and uncertain outcomes
+
+- While a transition request is pending, prevent duplicate taps and indicate which order is updating.
+- If a request fails before the server responds, the client may not know whether the transition committed. Refresh the order/list first; do not automatically submit the transition a second time.
+- For a definite API rejection (invalid transition, wrong fulfillment method, invalid/expired code, or permission denial), explain the actionable cause and preserve user-entered code when safe.
+- Tenant/branch not-found or authorization failures should not leak another branch's order data; return the operator to the branch/session context flow.
+
+### State/action map
+
+| Current status | Eligible next action | Result | Important UI behavior |
+| --- | --- | --- | --- |
+| `pending` | Accept order | `confirmed` | Highlight as new; reject is secondary and confirmable |
+| `pending` | Reject/cancel (not currently in UI) | `cancelled` | Destructive confirmation; optional reason |
+| `confirmed` | Start preparing | `processing` | Show preparation action, permission-gated |
+| `confirmed` | Reject/cancel (not currently in UI) | `cancelled` | Secondary, confirmable |
+| `processing` + pickup | Mark ready for pickup | `ready_for_pickup` | Show one-time six-digit code returned by API |
+| `processing` + delivery | Dispatch order | `dispatched` | Show one-time six-digit code returned by API |
+| `ready_for_pickup` | Complete handover + valid code | `completed` | Numeric code entry; no completion without server validation |
+| `dispatched` | Complete handover + valid code | `completed` | Numeric code entry; no completion without server validation |
+| `completed` / `cancelled` | No transition | terminal | Read-only terminal status |
+
+All transitions are explicit API commands with server-side state, tenant, branch, and permission checks. Demo mode can visually exercise a happy path but cannot validate the real handover credential. Never add a direct status edit control.
 
 ## Screen and information architecture
 
@@ -57,7 +107,8 @@ SuperShop is a multi-tenant commerce and fulfillment platform. The merchant app 
 - First load / refresh in progress; avoid replacing usable content with a blank screen.
 - No orders at all, no orders for a selected filter, and no search matches (distinct copy/actions).
 - API error with an explicit retry action; distinguish demo mode from a live connection.
-- Pending, confirmed, processing, ready-for-pickup, dispatched, completed.
+- Pending, confirmed, processing, ready-for-pickup, dispatched, completed, and cancelled (terminal state; cancellation action is not currently implemented in the UI).
+- Handover code lifecycle: code appears only after pickup readiness/delivery dispatch, is valid for 30 minutes, is entered during final handover, is one-time, and needs explicit expired/invalid/success states.
 - Handover code entry: six digits, numeric keyboard, disabled action until complete, clear validation feedback, and post-success confirmation.
 - Long order number / large amount, older order, multiple simultaneous new orders, small phone width, and larger text settings.
 

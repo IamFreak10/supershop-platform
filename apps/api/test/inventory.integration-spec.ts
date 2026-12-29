@@ -745,9 +745,9 @@ describe('Day 4 — Inventory ledger, balances and atomic reservations (integrat
     `);
 
     const workerResults = await Promise.all([
-      inventoryService.expireReservationsBatch(10),
-      inventoryService.expireReservationsBatch(10),
-      inventoryService.expireReservationsBatch(10),
+      inventoryService.expireReservationsBatch(10, { tenantId: tenantAId }),
+      inventoryService.expireReservationsBatch(10, { tenantId: tenantAId }),
+      inventoryService.expireReservationsBatch(10, { tenantId: tenantAId }),
     ]);
 
     const allExpiredIds = workerResults.flatMap((w) => w.expiredReservationIds);
@@ -778,8 +778,8 @@ describe('Day 4 — Inventory ledger, balances and atomic reservations (integrat
     );
     expect(expireReleases).toHaveLength(2);
 
-    // Subsequent sweep finds nothing left to expire
-    const secondSweep = await inventoryService.expireReservationsBatch(10);
+    // Subsequent sweep finds nothing left to expire for this tenant
+    const secondSweep = await inventoryService.expireReservationsBatch(10, { tenantId: tenantAId });
     expect(secondSweep.expiredCount).toBe(0);
   });
 

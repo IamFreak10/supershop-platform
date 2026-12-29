@@ -4,6 +4,7 @@ import { AuthGuard } from './auth.guard';
 import { IdentityController } from './identity.controller';
 import { IdentityService } from './identity.service';
 import { LocalAuthProvider } from './local-auth.provider';
+import { NoopOtpSender, OTP_SENDER, OtpService } from './otp.service';
 
 @Global()
 @Module({
@@ -14,9 +15,15 @@ import { LocalAuthProvider } from './local-auth.provider';
       provide: AUTH_PROVIDER,
       useExisting: LocalAuthProvider,
     },
+    NoopOtpSender,
+    {
+      provide: OTP_SENDER,
+      useExisting: NoopOtpSender,
+    },
+    OtpService,
     IdentityService,
     AuthGuard,
   ],
-  exports: [AUTH_PROVIDER, IdentityService, AuthGuard],
+  exports: [AUTH_PROVIDER, OTP_SENDER, OtpService, IdentityService, AuthGuard],
 })
 export class IdentityModule {}

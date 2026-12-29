@@ -20,6 +20,10 @@ import {
 import { DomainError } from '../../common/errors/domain-error';
 import { AuditService } from '../audit/audit.module';
 import { DATABASE_CONNECTION } from '../database/database.module';
+import {
+  NotificationsService,
+  type CreatedOrderNotification,
+} from '../notifications/notifications.service';
 import type { TenantContext } from '../tenancy/tenancy.types';
 
 export const FULFILLMENT_TRANSITIONS: Record<OrderStatus, readonly OrderStatus[]> = {
@@ -41,6 +45,7 @@ export class FulfillmentService {
   constructor(
     @Inject(DATABASE_CONNECTION) private readonly dbConn: DatabaseConnection,
     private readonly auditService: AuditService,
+    private readonly notificationsService: NotificationsService,
   ) {}
 
   async listOrders(context: TenantContext, branchId: string, query: MerchantOrdersQuery) {
@@ -107,17 +112,20 @@ export class FulfillmentService {
     input: OrderTransitionRequest,
     ipAddress?: string,
   ) {
-    return this.dbConn.db.transaction(async (tx) => {
+    let createdNotification: CreatedOrderNotification | null = null;
+    const result = await this.dbConn.db.transaction(async (tx) => {
       const locked = await tx.execute<{
         id: string;
         tenant_id: string;
         branch_id: string;
+        customer_id: string;
+        order_number: string;
         status: OrderStatus;
         fulfillment_method: 'delivery' | 'pickup';
         handover_code_hash: string | null;
         handover_code_expires_at: Date | string | null;
         handover_code_used_at: Date | string | null;
-      }>(sql`SELECT id, tenant_id, branch_id, status, fulfillment_method, handover_code_hash, handover_code_expires_at, handover_code_used_at
+      }>(sql`SELECT id, tenant_id, branch_id, customer_id, order_number, status, fulfillment_method, handover_code_hash, handover_code_expires_at, handover_code_used_at
           FROM orders WHERE id = ${orderId} AND tenant_id = ${context.tenantId} AND branch_id = ${branchId} FOR UPDATE`);
       const order = locked.rows[0];
       if (!order) throw DomainError.notFound('Order not found.');
@@ -187,6 +195,14 @@ export class FulfillmentService {
         },
         tx as Database,
       );
+      createdNotification = await this.notificationsService.createOrderStatusNotification(tx, {
+        tenantId: context.tenantId,
+        userId: order.customer_id,
+        orderId,
+        orderNumber: order.order_number,
+        status: nextStatus,
+        fulfillmentMethod: order.fulfillment_method,
+      });
 
       return {
         orderId,
@@ -195,6 +211,12 @@ export class FulfillmentService {
         handoverCodeExpiresAt: requiresHandover ? update.handoverCodeExpiresAt : undefined,
       };
     });
+
+    if (createdNotification) {
+      await this.notificationsService.dispatchPushForNotification(createdNotification);
+    }
+
+    return result;
   }
 
   private hashCode(code: string): string {

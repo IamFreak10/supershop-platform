@@ -856,7 +856,10 @@ export class InventoryService {
    * Atomically expires up to `limit` active reservations whose `expires_at <= now()`.
    * Uses `FOR UPDATE SKIP LOCKED` so multiple concurrent workers never double-release the same row.
    */
-  async expireReservationsBatch(limit = 50): Promise<{
+  async expireReservationsBatch(
+    limit = 50,
+    options?: { tenantId?: string },
+  ): Promise<{
     expiredCount: number;
     expiredReservationIds: string[];
   }> {
@@ -865,11 +868,13 @@ export class InventoryService {
     }
 
     const expiredReservationIds = await this.dbConn.db.transaction(async (tx) => {
+      const tenantFilter = options?.tenantId ? sql`AND tenant_id = ${options.tenantId}` : sql``;
       const selected = await tx.execute<LockedReservationRow>(sql`
         SELECT id, tenant_id, branch_id, branch_product_id, order_id, order_item_id, quantity, status, idempotency_key, expires_at, created_at, updated_at
         FROM stock_reservations
         WHERE status = 'active'
           AND expires_at <= now()
+          ${tenantFilter}
         ORDER BY expires_at ASC
         LIMIT ${limit}
         FOR UPDATE SKIP LOCKED

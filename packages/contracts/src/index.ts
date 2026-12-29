@@ -536,3 +536,58 @@ export const orderTransitionRequestSchema = z
   })
   .strip();
 export type OrderTransitionRequest = z.infer<typeof orderTransitionRequestSchema>;
+
+// --- Phase 6: Phone OTP auth, in-app notifications & push tokens ---
+
+export const phoneSchema = z
+  .string()
+  .trim()
+  .transform((value) => value.replace(/[\s()-]/g, ''))
+  .refine((value) => /^\+?[0-9]{8,15}$/.test(value), 'Enter a valid phone number (8-15 digits).');
+
+export const sendOtpRequestSchema = z
+  .object({
+    phone: phoneSchema,
+  })
+  .strict();
+export type SendOtpRequest = z.infer<typeof sendOtpRequestSchema>;
+
+export const verifyOtpRequestSchema = z
+  .object({
+    phone: phoneSchema,
+    code: z
+      .string()
+      .trim()
+      .regex(/^\d{6}$/, 'Verification code must be 6 digits.'),
+    displayName: z.string().trim().min(2).max(120).optional(),
+  })
+  .strict();
+export type VerifyOtpRequest = z.infer<typeof verifyOtpRequestSchema>;
+
+export const pushPlatformSchema = z.enum(['expo', 'ios', 'android', 'web']);
+export type PushPlatform = z.infer<typeof pushPlatformSchema>;
+
+export const notificationsQuerySchema = z.object({
+  unreadOnly: z
+    .enum(['true', 'false'])
+    .optional()
+    .transform((value) => value === 'true'),
+  limit: z.coerce.number().int().min(1).max(100).default(30),
+});
+export type NotificationsQuery = z.infer<typeof notificationsQuerySchema>;
+
+export const registerPushTokenRequestSchema = z
+  .object({
+    token: z.string().trim().min(10).max(255),
+    platform: pushPlatformSchema,
+    deviceLabel: z.string().trim().min(1).max(120).optional(),
+  })
+  .strip();
+export type RegisterPushTokenRequest = z.infer<typeof registerPushTokenRequestSchema>;
+
+export const unregisterPushTokenRequestSchema = z
+  .object({
+    token: z.string().trim().min(10).max(255),
+  })
+  .strip();
+export type UnregisterPushTokenRequest = z.infer<typeof unregisterPushTokenRequestSchema>;

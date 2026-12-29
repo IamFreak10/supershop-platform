@@ -45,6 +45,23 @@ export class CatalogService {
 
   // --- Public catalog reads ---
 
+  async listPublicCategories(slug: string) {
+    const store = await this.getActivePublicTenant(slug);
+    const items = await this.dbConn.db
+      .select({
+        id: categories.id,
+        name: categories.name,
+        slug: categories.slug,
+        parentId: categories.parentId,
+        sortOrder: categories.sortOrder,
+      })
+      .from(categories)
+      .where(and(eq(categories.tenantId, store.id), eq(categories.isActive, true)))
+      .orderBy(asc(categories.sortOrder), asc(categories.name));
+
+    return { items };
+  }
+
   async listPublicBranchCatalog(slug: string, branchId: string, query: CatalogQuery) {
     const store = await this.getActivePublicTenant(slug);
     const [branch] = await this.dbConn.db
@@ -122,13 +139,22 @@ export class CatalogService {
         compareAtPrice: branchProducts.compareAtPrice,
       })
       .from(branchProducts)
-      .innerJoin(products, eq(branchProducts.productId, products.id))
-      .leftJoin(productVariants, eq(branchProducts.variantId, productVariants.id))
+      .innerJoin(
+        products,
+        and(eq(branchProducts.productId, products.id), eq(products.tenantId, store.id)),
+      )
+      .leftJoin(
+        productVariants,
+        and(
+          eq(branchProducts.variantId, productVariants.id),
+          eq(productVariants.tenantId, store.id),
+        ),
+      )
       .where(and(...conditions))
       .orderBy(asc(products.name));
 
     const searchLower = query.search?.toLowerCase();
-    const items = rows
+    const filteredRows = rows
       .filter((row) => row.variantId === null || row.variantActive !== false)
       .filter((row) => {
         if (!searchLower) return true;
@@ -138,8 +164,79 @@ export class CatalogService {
           (row.variantName?.toLowerCase().includes(searchLower) ?? false)
         );
       })
-      .slice(0, query.limit)
-      .map((row) => ({
+      .slice(0, query.limit);
+
+    const productIds = [...new Set(filteredRows.map((row) => row.productId))];
+    const [imageRows, categoryRows] =
+      productIds.length === 0
+        ? [[], []]
+        : await Promise.all([
+            this.dbConn.db
+              .select({
+                id: productImages.id,
+                productId: productImages.productId,
+                variantId: productImages.variantId,
+                imageUrl: productImages.imageUrl,
+                sortOrder: productImages.sortOrder,
+              })
+              .from(productImages)
+              .where(
+                and(
+                  eq(productImages.tenantId, store.id),
+                  inArray(productImages.productId, productIds),
+                ),
+              )
+              .orderBy(asc(productImages.sortOrder), asc(productImages.createdAt)),
+            this.dbConn.db
+              .select({
+                productId: productCategoryLinks.productId,
+                slug: categories.slug,
+                name: categories.name,
+              })
+              .from(productCategoryLinks)
+              .innerJoin(
+                categories,
+                and(
+                  eq(productCategoryLinks.categoryId, categories.id),
+                  eq(categories.tenantId, store.id),
+                  eq(categories.isActive, true),
+                ),
+              )
+              .where(
+                and(
+                  eq(productCategoryLinks.tenantId, store.id),
+                  inArray(productCategoryLinks.productId, productIds),
+                ),
+              )
+              .orderBy(asc(categories.sortOrder), asc(categories.name)),
+          ]);
+
+    const imagesByProduct = new Map<string, typeof imageRows>();
+    for (const img of imageRows) {
+      const list = imagesByProduct.get(img.productId) ?? [];
+      list.push(img);
+      imagesByProduct.set(img.productId, list);
+    }
+
+    const categoriesByProduct = new Map<string, Array<{ slug: string; name: string }>>();
+    for (const cat of categoryRows) {
+      const list = categoriesByProduct.get(cat.productId) ?? [];
+      list.push({ slug: cat.slug, name: cat.name });
+      categoriesByProduct.set(cat.productId, list);
+    }
+
+    const items = filteredRows.map((row) => {
+      const productCats = categoriesByProduct.get(row.productId) ?? [];
+      const rowImages = (imagesByProduct.get(row.productId) ?? [])
+        .filter((img) => img.variantId === null || img.variantId === row.variantId)
+        .map((img) => ({
+          id: img.id,
+          variantId: img.variantId,
+          imageUrl: img.imageUrl,
+          sortOrder: img.sortOrder,
+        }));
+
+      return {
         branchProductId: row.branchProductId,
         productId: row.productId,
         variantId: row.variantId,
@@ -148,14 +245,18 @@ export class CatalogService {
         description: row.description,
         brand: row.brand,
         baseUnit: row.baseUnit,
-        imageUrl: row.imageUrl,
+        imageUrl: rowImages[0]?.imageUrl ?? row.imageUrl,
+        images: rowImages,
+        category: productCats[0]?.name ?? null,
+        categories: productCats,
         variantName: row.variantName,
         sku: row.sku,
         unitValue: row.unitValue,
         unitLabel: row.unitLabel,
         sellingPrice: row.sellingPrice,
         compareAtPrice: row.compareAtPrice,
-      }));
+      };
+    });
 
     return { branch, items };
   }

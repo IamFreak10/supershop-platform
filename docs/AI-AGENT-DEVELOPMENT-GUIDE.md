@@ -10,7 +10,7 @@ Do not expand into payments, POS connectors, loyalty, subscriptions, polished mo
 
 ## Non-negotiable engineering rules
 
-1. Read the relevant product and architecture documents before changing a module.
+1. Read the relevant product and architecture documents before changing a module. For any UI/UX work (`apps/merchant-app`, `apps/customer-app`, `apps/storefront`, `apps/admin-web`), also read [DESIGN-SYSTEM.md](DESIGN-SYSTEM.md) and the relevant app brief (such as [MERCHANT-APP-UI-UX-BRIEF.md](MERCHANT-APP-UI-UX-BRIEF.md)).
 2. Use strict TypeScript. Do not introduce `any` unless isolated and justified in a code comment.
 3. Keep the NestJS API a modular monolith: controllers are thin, application services own business rules, and repositories own persistence.
 4. Resolve tenant, membership, role, and branch scope on the server. Never trust identifiers, roles, prices, discounts, totals, or payment claims supplied by a client.
@@ -22,6 +22,7 @@ Do not expand into payments, POS connectors, loyalty, subscriptions, polished mo
 10. Store money as integer minor units or database decimals—not JavaScript floating point.
 11. Do not log secrets, tokens, full addresses, payment data, or unnecessary customer data. Never commit `.env` files.
 12. Add loading, empty, error, and retry states to every UI surface touched.
+13. Keep UI/UX utilitarian and grounded in [DESIGN-SYSTEM.md](DESIGN-SYSTEM.md): surface contrast over nested card borders, single accent (`#0F6A56`), `tabular-nums` for counts/money/codes, 44×44pt minimum touch targets, real icons (no emoji/broken Unicode placeholders), and no dead tabs, fake controls, sparkle tips, or AI-style mesh gradients.
 
 ## Standard delivery loop
 

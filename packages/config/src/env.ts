@@ -2,19 +2,73 @@ import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { z } from 'zod';
 
-const schema = z.object({
-  NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
-  API_PORT: z.coerce.number().int().positive().default(3000),
-  DATABASE_URL: z.string().url(),
-  REDIS_URL: z.string().url(),
-  CORS_ORIGIN: z.string().min(1),
-  SESSION_TTL_HOURS: z.coerce.number().int().positive().max(720).default(24),
-  REFRESH_TTL_DAYS: z.coerce.number().int().positive().max(90).default(30),
-  COOKIE_SECURE: z
-    .enum(['true', 'false'])
-    .optional()
-    .transform((value) => (value === undefined ? undefined : value === 'true')),
-});
+const schema = z
+  .object({
+    NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
+    API_PORT: z.coerce.number().int().positive().default(3000),
+    DATABASE_URL: z.string().url(),
+    REDIS_URL: z.string().url(),
+    CORS_ORIGIN: z.string().min(1),
+    SESSION_TTL_HOURS: z.coerce.number().int().positive().max(720).default(24),
+    REFRESH_TTL_DAYS: z.coerce.number().int().positive().max(90).default(30),
+    COOKIE_SECURE: z
+      .enum(['true', 'false'])
+      .optional()
+      .transform((value) => (value === undefined ? undefined : value === 'true')),
+    STORAGE_DRIVER: z.enum(['local', 's3']).default('local'),
+    MEDIA_BASE_URL: z.string().url().optional(),
+    MEDIA_LOCAL_DIR: z.string().min(1).optional(),
+    MEDIA_SIGNING_SECRET: z.string().min(16).optional(),
+    S3_BUCKET: z.string().min(1).optional(),
+    S3_REGION: z.string().min(1).optional(),
+    S3_ACCESS_KEY_ID: z.string().min(1).optional(),
+    S3_SECRET_ACCESS_KEY: z.string().min(1).optional(),
+    S3_ENDPOINT: z.string().url().optional(),
+    S3_FORCE_PATH_STYLE: z
+      .enum(['true', 'false'])
+      .optional()
+      .transform((value) => value === 'true'),
+    MEDIA_PUBLIC_BASE_URL: z.string().url().optional(),
+    OTP_DRIVER: z.enum(['noop', 'webhook']).default('noop'),
+    SMS_WEBHOOK_URL: z.string().url().optional(),
+    SMS_WEBHOOK_TOKEN: z.string().min(1).optional(),
+    SMS_FROM: z.string().min(1).max(32).optional(),
+    PUSH_DRIVER: z.enum(['noop', 'expo']).default('noop'),
+    EXPO_ACCESS_TOKEN: z.string().min(1).optional(),
+  })
+  .superRefine((env, ctx) => {
+    if (env.STORAGE_DRIVER === 's3') {
+      for (const key of [
+        'S3_BUCKET',
+        'S3_REGION',
+        'S3_ACCESS_KEY_ID',
+        'S3_SECRET_ACCESS_KEY',
+        'MEDIA_PUBLIC_BASE_URL',
+      ] as const) {
+        if (!env[key]) {
+          ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            path: [key],
+            message: `${key} is required when STORAGE_DRIVER=s3.`,
+          });
+        }
+      }
+    }
+    if (env.OTP_DRIVER === 'webhook' && !env.SMS_WEBHOOK_URL) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['SMS_WEBHOOK_URL'],
+        message: 'SMS_WEBHOOK_URL is required when OTP_DRIVER=webhook.',
+      });
+    }
+    if (env.NODE_ENV === 'production' && env.STORAGE_DRIVER === 'local') {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['STORAGE_DRIVER'],
+        message: 'STORAGE_DRIVER must be "s3" in production.',
+      });
+    }
+  });
 
 export type AppEnvironment = z.infer<typeof schema>;
 

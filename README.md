@@ -45,9 +45,17 @@ The customer app and responsive web storefront (`apps/storefront`) now support g
 - Customer mobile app (`apps/customer-app`): `EXPO_PUBLIC_API_URL`, `EXPO_PUBLIC_TENANT_SLUG`, `EXPO_PUBLIC_BRANCH_ID`, and optional `EXPO_PUBLIC_ACCESS_TOKEN` (guests can browse and verify via OTP without a preconfigured token).
 - Web storefront (`apps/storefront`): `NEXT_PUBLIC_API_URL`, and optional `NEXT_PUBLIC_TENANT_SLUG` / `NEXT_PUBLIC_BRANCH_ID`.
 
-The [admin page](apps/admin-web/src/app/page.tsx) remains a starter shell. Production deployments must bind real adapters for `OTP_SENDER` (SMS gateway) and `PUSH_ADAPTER` (FCM/APNs/Expo Push); outside production, `NoopOtpSender` returns `devCode` on `/api/v1/auth/send-otp` for local testing and `NoopPushAdapter` accepts deliveries without logging tokens or PII.
+The [admin console](apps/admin-web/src/app/page.tsx) (`http://localhost:3002`) provides authenticated merchant operations backed by the live API: overview KPIs, full catalog CRUD with variants, multi-image upload/reorder/delete (up to 6 images per product), category management, branch pricing and availability, inventory ledger balances/adjustments/thresholds/history, branch-scoped order queue and fulfillment transitions (including 6-digit handover completion and inline cancel confirmation), branch and staff RBAC management, and tenant branding settings.
 
-**Last verified:** `pnpm format:check`, `pnpm lint`, `pnpm typecheck`, `pnpm build`, API unit tests (8 suites, 17 tests), `customer-app` unit tests (6 tests), `storefront` unit tests (3 tests), and all API integration suites (5 suites, 24 tests — tenancy/RBAC, catalog, inventory, fulfillment, and Phase 6 customer experience) passed with local PostgreSQL and Redis.
+Adapters are configured via environment variables (see [.env.example](.env.example)):
+
+- **Media storage:** `STORAGE_DRIVER=local` (dev/test disk storage with HMAC-signed upload URLs and magic-byte validation served at `/api/v1/media`) or `STORAGE_DRIVER=s3` (zero-dependency AWS SigV4 adapter for AWS S3, Cloudflare R2, or MinIO; required in production).
+- **SMS OTP:** `OTP_DRIVER=noop` (dev/test only, returns `devCode`) or `OTP_DRIVER=webhook` (`SMS_WEBHOOK_URL` bridge without logging phone numbers or codes).
+- **Push notifications:** `PUSH_DRIVER=noop` (dev/test only) or `PUSH_DRIVER=expo` (batched Expo Push Service delivery).
+
+`pnpm db:seed` idempotently seeds system RBAC roles/permissions, demo tenant `green-basket` (`BAR-01` and `BAR-02`), 4 categories, 6 products matching the demo catalog with real multi-image galleries mirrored to local dev media storage, branch-specific prices, and opening append-only inventory ledger entries/balances (with `Brown Farm Eggs` intentionally low-stock in `BAR-01`).
+
+**Last verified:** `pnpm format:check`, `pnpm lint`, `pnpm typecheck`, `pnpm build`, API unit tests (11 suites, 26 tests), `admin-web` unit tests (5 tests), `customer-app` unit tests (6 tests), `storefront` unit tests (3 tests), and all API integration suites (5 suites, 25 tests — tenancy/RBAC, catalog + signed local media upload/serve/delete, inventory, fulfillment, and Phase 6 customer experience) passed with local PostgreSQL and Redis. CI now runs both static/unit checks and the Postgres/Redis integration job on PRs and pushes to `main`.
 
 ## Prerequisites
 

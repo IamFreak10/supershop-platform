@@ -4,6 +4,7 @@ dist
 .next
 .expo
 coverage
+.media-dev
 *.log
 .env
 .env.local

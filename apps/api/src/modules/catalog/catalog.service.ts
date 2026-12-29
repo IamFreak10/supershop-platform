@@ -894,7 +894,7 @@ export class CatalogService {
     imageId: string,
     ipAddress?: string,
   ) {
-    return this.dbConn.db.transaction(async (tx) => {
+    const result = await this.dbConn.db.transaction(async (tx) => {
       const db = tx as unknown as Database;
       await this.lockProduct(db, ctx.tenantId, productId);
 
@@ -907,14 +907,23 @@ export class CatalogService {
             eq(productImages.productId, productId),
           ),
         )
-        .returning({ id: productImages.id });
+        .returning({ id: productImages.id, imageKey: productImages.imageKey });
       if (!deleted) throw DomainError.notFound('Image not found.');
 
       await this.syncPrimaryImage(db, ctx.tenantId, productId);
       await this.auditImageChange(ctx, productId, 'product.image_deleted', imageId, ipAddress, db);
 
-      return this.listImages(db, ctx.tenantId, productId);
+      return {
+        deletedKey: deleted.imageKey,
+        images: await this.listImages(db, ctx.tenantId, productId),
+      };
     });
+
+    if (result.deletedKey && this.storageAdapter.deleteObject) {
+      await this.storageAdapter.deleteObject(result.deletedKey);
+    }
+
+    return result.images;
   }
 
   // --- Signed image upload ---

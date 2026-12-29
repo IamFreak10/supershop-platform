@@ -1,3 +1,5 @@
+import { AdminApp } from '../components/AdminApp';
+
 export default function AdminPage() {
-  return <main>SuperShop admin setup complete.</main>;
+  return <AdminApp />;
 }

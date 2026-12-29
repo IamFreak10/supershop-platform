@@ -24,6 +24,7 @@ export type Product = {
   imageUrl: string | null;
   images?: ProductImage[];
   localImage?: ImageSourcePropType;
+  localImages?: ImageSourcePropType[];
   variantName: string | null;
   unitLabel: string | null;
   /** Integer minor units (e.g. 32000 = BDT 320.00). API responses are normalized on load. */

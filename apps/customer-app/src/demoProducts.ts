@@ -1,6 +1,15 @@
 import applesImg from '../assets/products/apples.jpg';
+import applesDetailImg from '../assets/products/apples-2.jpg';
+import coffeeImg from '../assets/products/coffee.jpg';
+import coffeeDetailImg from '../assets/products/coffee-2.jpg';
+import eggsImg from '../assets/products/eggs.jpg';
+import eggsDetailImg from '../assets/products/eggs-2.jpg';
 import milkImg from '../assets/products/milk.jpg';
+import milkDetailImg from '../assets/products/milk-2.jpg';
+import oilImg from '../assets/products/oil.jpg';
+import oilDetailImg from '../assets/products/oil-2.jpg';
 import riceImg from '../assets/products/rice.jpg';
+import riceDetailImg from '../assets/products/rice-2.jpg';
 import type { CustomerNotification, Order, OrderDetail, Product } from './types';
 
 export const DEMO_CATEGORIES = ['All', 'Fresh', 'Dairy & Eggs', 'Pantry', 'Beverages'] as const;
@@ -15,6 +24,7 @@ export const demoProducts: Product[] = [
     category: 'Fresh',
     imageUrl: null,
     localImage: applesImg,
+    localImages: [applesImg, applesDetailImg],
     variantName: '1 kg',
     unitLabel: 'kg',
     sellingPrice: 32000,
@@ -29,6 +39,7 @@ export const demoProducts: Product[] = [
     category: 'Dairy & Eggs',
     imageUrl: null,
     localImage: milkImg,
+    localImages: [milkImg, milkDetailImg],
     variantName: '1 litre',
     unitLabel: 'L',
     sellingPrice: 11000,
@@ -43,6 +54,7 @@ export const demoProducts: Product[] = [
     category: 'Pantry',
     imageUrl: null,
     localImage: riceImg,
+    localImages: [riceImg, riceDetailImg],
     variantName: '5 kg',
     unitLabel: 'kg',
     sellingPrice: 76000,
@@ -56,6 +68,8 @@ export const demoProducts: Product[] = [
     brand: 'GreenNest',
     category: 'Dairy & Eggs',
     imageUrl: null,
+    localImage: eggsImg,
+    localImages: [eggsImg, eggsDetailImg],
     variantName: '6 pcs',
     unitLabel: 'pack',
     sellingPrice: 9500,
@@ -69,6 +83,8 @@ export const demoProducts: Product[] = [
     brand: 'PantryPure',
     category: 'Pantry',
     imageUrl: null,
+    localImage: oilImg,
+    localImages: [oilImg, oilDetailImg],
     variantName: '1 litre',
     unitLabel: 'L',
     sellingPrice: 21500,
@@ -82,6 +98,8 @@ export const demoProducts: Product[] = [
     brand: 'Bean House',
     category: 'Beverages',
     imageUrl: null,
+    localImage: coffeeImg,
+    localImages: [coffeeImg, coffeeDetailImg],
     variantName: '250 g',
     unitLabel: 'g',
     sellingPrice: 45000,

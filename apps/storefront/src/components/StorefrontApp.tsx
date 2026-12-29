@@ -2175,7 +2175,11 @@ export function StorefrontApp() {
         <div className="topbar-inner">
           <div className="brand-group">
             <div className="logo-mark" aria-hidden="true">
-              {activeStore.name.slice(0, 1).toUpperCase()}
+              {activeStore.logoUrl ? (
+                <img src={activeStore.logoUrl} alt="" />
+              ) : (
+                activeStore.name.slice(0, 1).toUpperCase()
+              )}
             </div>
             <div className="brand-meta">
               <div className="brand-title-row">

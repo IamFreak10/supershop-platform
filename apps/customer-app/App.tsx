@@ -100,6 +100,9 @@ function getProductImageList(product: Product): ImageSourcePropType[] {
   if (product.imageUrl) {
     return [{ uri: product.imageUrl }];
   }
+  if (product.localImages && product.localImages.length > 0) {
+    return product.localImages;
+  }
   if (product.localImage) {
     return [product.localImage];
   }

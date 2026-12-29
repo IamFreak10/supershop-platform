@@ -7,6 +7,11 @@ import { CatalogService } from './catalog.service';
 export class PublicCatalogController {
   constructor(private readonly catalogService: CatalogService) {}
 
+  @Get('categories')
+  listCategories(@Param('slug') slug: string) {
+    return this.catalogService.listPublicCategories(slug.trim().toLowerCase());
+  }
+
   @Get('branches/:branchId/catalog')
   getBranchCatalog(
     @Param('slug') slug: string,

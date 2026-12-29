@@ -41,7 +41,7 @@ SuperShop is a multi-tenant commerce and fulfillment platform. The merchant app 
 ### 2. Accept or reject
 
 1. **Accept:** `pending → confirmed` through the explicit transition command. Disable the button immediately while the request is in flight, then refresh/update the order and show concise success feedback.
-2. **Reject/cancel:** `pending → cancelled` and `confirmed → cancelled` are valid server transitions with `order.reject` permission. This is not currently exposed in the app UI. If designed, use a secondary destructive action, confirmation, and optional reason; never make cancel the prominent accidental-tap action.
+2. **Reject/cancel:** `pending → cancelled` and `confirmed → cancelled` are valid server transitions with `order.reject` permission. The UI exposes this as a secondary destructive action inside the expanded order drawer with inline confirmation and an optional reason input; never make cancel the prominent accidental-tap action.
 3. Invalid or stale transitions can return a conflict. Refresh the order and explain that its status changed elsewhere instead of blindly retrying the same transition.
 
 ### 3. Prepare and branch by fulfillment method
@@ -70,36 +70,41 @@ SuperShop is a multi-tenant commerce and fulfillment platform. The merchant app 
 
 ### State/action map
 
-| Current status | Eligible next action | Result | Important UI behavior |
-| --- | --- | --- | --- |
-| `pending` | Accept order | `confirmed` | Highlight as new; reject is secondary and confirmable |
-| `pending` | Reject/cancel (not currently in UI) | `cancelled` | Destructive confirmation; optional reason |
-| `confirmed` | Start preparing | `processing` | Show preparation action, permission-gated |
-| `confirmed` | Reject/cancel (not currently in UI) | `cancelled` | Secondary, confirmable |
-| `processing` + pickup | Mark ready for pickup | `ready_for_pickup` | Show one-time six-digit code returned by API |
-| `processing` + delivery | Dispatch order | `dispatched` | Show one-time six-digit code returned by API |
-| `ready_for_pickup` | Complete handover + valid code | `completed` | Numeric code entry; no completion without server validation |
-| `dispatched` | Complete handover + valid code | `completed` | Numeric code entry; no completion without server validation |
-| `completed` / `cancelled` | No transition | terminal | Read-only terminal status |
+| Current status            | Eligible next action           | Result             | Important UI behavior                                       |
+| ------------------------- | ------------------------------ | ------------------ | ----------------------------------------------------------- |
+| `pending`                 | Accept order                   | `confirmed`        | Highlight as new; reject is secondary and confirmable       |
+| `pending`                 | Reject/cancel                  | `cancelled`        | Secondary inline confirmable action with optional reason    |
+| `confirmed`               | Start preparing                | `processing`       | Show preparation action, permission-gated                   |
+| `confirmed`               | Reject/cancel                  | `cancelled`        | Secondary inline confirmable action with optional reason    |
+| `processing` + pickup     | Mark ready for pickup          | `ready_for_pickup` | Show one-time six-digit code returned by API                |
+| `processing` + delivery   | Dispatch order                 | `dispatched`       | Show one-time six-digit code returned by API                |
+| `ready_for_pickup`        | Complete handover + valid code | `completed`        | Numeric code entry; no completion without server validation |
+| `dispatched`              | Complete handover + valid code | `completed`        | Numeric code entry; no completion without server validation |
+| `completed` / `cancelled` | No transition                  | terminal           | Read-only terminal status                                   |
 
 All transitions are explicit API commands with server-side state, tenant, branch, and permission checks. Demo mode can visually exercise a happy path but cannot validate the real handover credential. Never add a direct status edit control.
 
 ## Screen and information architecture
 
-### Overview / order queue (current first slice)
+### Shipped 3-tab workspace
 
-- Branch selector/context, profile/notification affordance, friendly greeting.
-- Today-at-a-glance metrics: new orders, in-progress orders, completed orders.
-- Search by order number and quick filters: All, New, In progress, Ready.
-- Order cards with order number, status, pickup/delivery, time since created, total/currency, payment state, and a clear expand/action affordance.
-- Expanded order details expose the next valid action. Completion requires a six-digit code.
-- Demo-mode indicator when API configuration is absent; live loading, retryable error, and meaningful empty states.
+Only real destinations appear in the bottom tab bar (no dead `Products` or notification stubs):
+
+1. **Queue:**
+   - Compact header with store mark, active branch label (`Branch <id>` in live mode or `Demo branch` pill), and 44×44pt refresh button.
+   - Clickable summary strip (`Pending`, `Preparing`, `Ready`) using `tabular-nums` that doubles as quick filter shortcuts.
+   - Order-number search with clear button and horizontal filter pills (`All`, `New`, `In progress`, `Ready`) with live counts.
+   - Expandable order cards with fulfillment icon/label (`Pickup` / `Delivery`), age indicator (amber urgency highlight when `pending` ≥ 15 min), semantic status badge (dot + text), tabular total, honest payment state (`Paid`, `Pay at pickup`, `Cash on delivery`, `Refunded`), one valid primary next action, and inline confirmable reject/cancel with optional reason for `pending` / `confirmed`.
+   - One-time 6-digit handover code banner (dismissible, never persisted) and numeric-only 6-digit verification input when completing handover.
+   - Distinct empty states for empty queue, empty filter, and zero search matches, plus explicit retryable error and notice banners.
+2. **History:** Completed and cancelled orders from the latest 50 loaded orders, with loaded-window count and total summary.
+3. **Branch:** Connection mode (Demo vs Live API), tenant slug, branch ID, loaded order count, refresh action, and required `EXPO_PUBLIC_*` setup guidance (never displays access tokens).
 
 ### Follow-on screens for future design exploration
 
-- **Order detail:** item list/quantities, customer-provided fulfillment information (only if the API exposes it), payment summary, status timeline, and primary next action.
-- **Products / availability:** catalog lookup and branch stock availability (not implemented in this slice).
-- **More / settings:** account, branch, help, connectivity, and sign-out (not implemented in this slice).
+- **Order detail:** item list/quantities, customer-provided fulfillment information (only if the API exposes it), payment summary, and status timeline.
+- **Products / availability:** catalog lookup and branch stock availability (add tab only once implemented).
+- **Staff / settings:** branch switching, account, help, connectivity, and sign-out.
 - Avoid designing analytics, payment capture, or staff administration as if they already exist; those are outside this fulfillment slice.
 
 ## Key states to design
@@ -137,17 +142,20 @@ Use references to study hierarchy, scan speed, cards, and state communication—
 - Protect against duplicate taps while a transition is in flight and show success/error feedback.
 - Do not display real customer personal data unless the API returns it and the screen needs it for fulfillment.
 
-## Suggested design-system tokens
+## Design-system tokens
 
-- **Canvas:** `#F6F8F7`; **surface:** `#FFFFFF`; **ink:** `#172923`; **muted:** `#84928C`.
-- **Primary:** `#13745E`; **primary-dark:** `#0F5F4C`; **border:** `#E8EEEA`.
-- **Pending:** amber; **active:** teal; **ready/dispatched:** blue; **completed:** green. Meet contrast requirements in both text and controls.
-- Use a 4/8-point spacing rhythm, 12–18-point card radii, and clear text styles (screen title, section title, body, metadata, status).
+Authoritative tokens and anti-AI-slop rules live in [DESIGN-SYSTEM.md](DESIGN-SYSTEM.md). Summary:
 
-## AI UI-generation prompt starter
+- **Canvas:** `#F5F6F4`; **surface:** `#FFFFFF`; **sunken:** `#ECEFEB`; **ink:** `#141A18`; **muted:** `#66726D`.
+- **Primary:** `#0F6A56`; **pressed:** `#0B5242`; **soft:** `#E8F3F0`; **border:** `#E1E5E2`.
+- **Pending:** `#8A5300` on `#FDF4E3`; **active:** `#0F6A56` on `#E8F3F0`; **ready/dispatched:** `#1D4F91` on `#ECF3FC`; **completed:** `#1D6B3C` on `#EAF6EE`; **cancelled/error:** `#A62C22` on `#FDF0EE`.
+- Use a 4/8pt spacing rhythm, 8–16pt radii, `tabular-nums` for order numbers/timers/amounts/codes, zero-dependency geometric icons, and surface contrast over nested borders.
 
-> Design a polished, accessible React Native mobile merchant operations app for SuperShop, a Bangladesh multi-tenant neighborhood-shop commerce platform. This is the branch staff's fulfillment dashboard, not the customer storefront. Optimize for a busy operator scanning and acting one-handed. Build a calm warm-neutral canvas with restrained deep teal actions, strong readable typography, compact order cards, text-labeled semantic status chips, and real loading/empty/error/demo states. The main screen needs branch context, daily order summary, searchable/filterable order queue, and an expanded order with exactly one valid next action. Fulfillment is Pending → Confirmed → Processing → Ready for pickup or Dispatched → Completed; completion requires a six-digit one-time customer handover code. Show amount plus currency and unpaid/COD state honestly. Use realistic sample data, no invented analytics or payment features, no copied brand assets, and include small-screen/responsive behavior. Deliver a screen map, component/token specification, interaction states, and implementation-ready mobile layouts.
+## Implementation map
 
-## Implementation note
-
-The strict TypeScript settings live in `apps/merchant-app/tsconfig.json`; they guide validation and do not define UI. The current visual implementation is in `apps/merchant-app/App.tsx`. This brief intentionally separates shipped workflow from future screens so AI-generated concepts remain grounded in actual product capability.
+- `apps/merchant-app/App.tsx` — 3-tab fulfillment workspace (`Queue`, `History`, `Branch`).
+- `apps/merchant-app/src/theme.ts` — shared color, spacing, radius, and `tabular` tokens.
+- `apps/merchant-app/src/components/Icons.tsx` — zero-dependency geometric RN icon primitives.
+- `apps/merchant-app/src/components/StatusBadge.tsx` — semantic status labels and dots.
+- `apps/merchant-app/src/api.ts` — API client supporting `transitionOrder` with optional `handoverCode` and `reason`.
+- `apps/merchant-app/tsconfig.json` — strict TypeScript checks (`strict: true`, `noUncheckedIndexedAccess: true`).

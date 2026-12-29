@@ -3,6 +3,8 @@ import { Inject, Injectable } from '@nestjs/common';
 import type { CheckoutQuoteRequest, CheckoutRequest } from '@supershop/contracts';
 import {
   and,
+  asc,
+  branches,
   cartItems,
   carts,
   desc,
@@ -10,12 +12,17 @@ import {
   idempotencyKeys,
   orderItems,
   orders,
+  orderStatusHistory,
   sql,
   type DatabaseConnection,
 } from '@supershop/database';
 import { DomainError } from '../../common/errors/domain-error';
 import { DATABASE_CONNECTION } from '../database/database.module';
 import { InventoryService } from '../inventory/inventory.service';
+import {
+  NotificationsService,
+  type CreatedOrderNotification,
+} from '../notifications/notifications.service';
 import { PricingService } from './pricing.service';
 
 @Injectable()
@@ -24,6 +31,7 @@ export class CheckoutService {
     @Inject(DATABASE_CONNECTION) private readonly dbConn: DatabaseConnection,
     private readonly pricingService: PricingService,
     private readonly inventoryService: InventoryService,
+    private readonly notificationsService: NotificationsService,
   ) {}
 
   async getQuote(tenantId: string, customerId: string, input: CheckoutQuoteRequest) {
@@ -78,7 +86,8 @@ export class CheckoutService {
   ) {
     const requestHash = this.computeRequestHash(input);
 
-    return this.dbConn.db.transaction(async (tx) => {
+    let createdNotification: CreatedOrderNotification | null = null;
+    const responseBody = await this.dbConn.db.transaction(async (tx) => {
       // 1. Atomic idempotency claim
       const [insertedClaim] = await tx
         .insert(idempotencyKeys)
@@ -244,14 +253,33 @@ export class CheckoutService {
         });
       }
 
-      // 6. Convert cart
+      // 6. Record initial order status history & customer notification
+      await tx.insert(orderStatusHistory).values({
+        tenantId,
+        orderId: order.id,
+        fromStatus: null,
+        toStatus: 'pending',
+        actorUserId: customerId,
+        reason: 'Order placed by customer',
+      });
+
+      createdNotification = await this.notificationsService.createOrderStatusNotification(tx, {
+        tenantId,
+        userId: customerId,
+        orderId: order.id,
+        orderNumber: order.orderNumber,
+        status: 'pending',
+        fulfillmentMethod: order.fulfillmentMethod,
+      });
+
+      // 7. Convert cart
       await tx
         .update(carts)
         .set({ status: 'converted', version: cart.version + 1, updatedAt: new Date() })
         .where(and(eq(carts.id, cart.id), eq(carts.tenantId, tenantId)));
 
-      // 7. Build & persist idempotent response
-      const responseBody = {
+      // 8. Build & persist idempotent response
+      const result = {
         order: {
           id: order.id,
           orderNumber: order.orderNumber,
@@ -267,6 +295,7 @@ export class CheckoutService {
           taxMinor: order.taxMinor,
           deliveryFeeMinor: order.deliveryFeeMinor,
           totalMinor: order.totalMinor,
+          notes: order.notes,
           createdAt: order.createdAt,
         },
         items: createdItems.map((item) => ({
@@ -288,12 +317,18 @@ export class CheckoutService {
         .set({
           resourceId: order.id,
           responseStatus: 201,
-          responseBody,
+          responseBody: result,
         })
         .where(eq(idempotencyKeys.id, insertedClaim.id));
 
-      return responseBody;
+      return result;
     });
+
+    if (createdNotification) {
+      await this.notificationsService.dispatchPushForNotification(createdNotification);
+    }
+
+    return responseBody;
   }
 
   async listCustomerOrders(tenantId: string, customerId: string, limit: number) {
@@ -319,8 +354,28 @@ export class CheckoutService {
   }
 
   async getCustomerOrder(tenantId: string, customerId: string, orderId: string) {
-    const [order] = await this.dbConn.db
-      .select()
+    const [orderRow] = await this.dbConn.db
+      .select({
+        id: orders.id,
+        orderNumber: orders.orderNumber,
+        branchId: orders.branchId,
+        cartId: orders.cartId,
+        fulfillmentMethod: orders.fulfillmentMethod,
+        paymentMethod: orders.paymentMethod,
+        status: orders.status,
+        paymentStatus: orders.paymentStatus,
+        currency: orders.currency,
+        subtotalMinor: orders.subtotalMinor,
+        discountMinor: orders.discountMinor,
+        taxMinor: orders.taxMinor,
+        deliveryFeeMinor: orders.deliveryFeeMinor,
+        totalMinor: orders.totalMinor,
+        notes: orders.notes,
+        handoverCodeExpiresAt: orders.handoverCodeExpiresAt,
+        handoverCodeUsedAt: orders.handoverCodeUsedAt,
+        createdAt: orders.createdAt,
+        updatedAt: orders.updatedAt,
+      })
       .from(orders)
       .where(
         and(
@@ -331,27 +386,82 @@ export class CheckoutService {
       )
       .limit(1);
 
-    if (!order) {
+    if (!orderRow) {
       throw DomainError.notFound('Order not found.');
     }
 
-    const items = await this.dbConn.db
-      .select({
-        id: orderItems.id,
-        branchProductId: orderItems.branchProductId,
-        productName: orderItems.productName,
-        variantName: orderItems.variantName,
-        sku: orderItems.sku,
-        quantity: orderItems.quantity,
-        unitPriceMinor: orderItems.unitPriceMinor,
-        discountMinor: orderItems.discountMinor,
-        taxMinor: orderItems.taxMinor,
-        lineTotalMinor: orderItems.lineTotalMinor,
-      })
-      .from(orderItems)
-      .where(and(eq(orderItems.tenantId, tenantId), eq(orderItems.orderId, order.id)));
+    const [items, history, branchRows] = await Promise.all([
+      this.dbConn.db
+        .select({
+          id: orderItems.id,
+          branchProductId: orderItems.branchProductId,
+          productName: orderItems.productName,
+          variantName: orderItems.variantName,
+          sku: orderItems.sku,
+          quantity: orderItems.quantity,
+          unitPriceMinor: orderItems.unitPriceMinor,
+          discountMinor: orderItems.discountMinor,
+          taxMinor: orderItems.taxMinor,
+          lineTotalMinor: orderItems.lineTotalMinor,
+        })
+        .from(orderItems)
+        .where(and(eq(orderItems.tenantId, tenantId), eq(orderItems.orderId, orderRow.id))),
+      this.dbConn.db
+        .select({
+          id: orderStatusHistory.id,
+          fromStatus: orderStatusHistory.fromStatus,
+          toStatus: orderStatusHistory.toStatus,
+          reason: orderStatusHistory.reason,
+          createdAt: orderStatusHistory.createdAt,
+        })
+        .from(orderStatusHistory)
+        .where(
+          and(
+            eq(orderStatusHistory.tenantId, tenantId),
+            eq(orderStatusHistory.orderId, orderRow.id),
+          ),
+        )
+        .orderBy(asc(orderStatusHistory.createdAt)),
+      this.dbConn.db
+        .select({
+          id: branches.id,
+          name: branches.name,
+          code: branches.code,
+          address: branches.address,
+        })
+        .from(branches)
+        .where(and(eq(branches.id, orderRow.branchId), eq(branches.tenantId, tenantId)))
+        .limit(1),
+    ]);
 
-    return { order, items };
+    const handoverReady =
+      (orderRow.status === 'ready_for_pickup' || orderRow.status === 'dispatched') &&
+      Boolean(orderRow.handoverCodeExpiresAt) &&
+      !orderRow.handoverCodeUsedAt;
+
+    const order = {
+      id: orderRow.id,
+      orderNumber: orderRow.orderNumber,
+      branchId: orderRow.branchId,
+      cartId: orderRow.cartId,
+      fulfillmentMethod: orderRow.fulfillmentMethod,
+      paymentMethod: orderRow.paymentMethod,
+      status: orderRow.status,
+      paymentStatus: orderRow.paymentStatus,
+      currency: orderRow.currency,
+      subtotalMinor: orderRow.subtotalMinor,
+      discountMinor: orderRow.discountMinor,
+      taxMinor: orderRow.taxMinor,
+      deliveryFeeMinor: orderRow.deliveryFeeMinor,
+      totalMinor: orderRow.totalMinor,
+      notes: orderRow.notes,
+      handoverReady,
+      handoverCodeExpiresAt: handoverReady ? orderRow.handoverCodeExpiresAt : null,
+      createdAt: orderRow.createdAt,
+      updatedAt: orderRow.updatedAt,
+    };
+
+    return { order, branch: branchRows[0] ?? null, items, history };
   }
 
   private computeRequestHash(input: CheckoutRequest): string {

@@ -30,12 +30,13 @@ import {
   type StoreOrdersQuery,
   type UpdateCartItemRequest,
 } from '@supershop/contracts';
-import { eq, tenants, type DatabaseConnection } from '@supershop/database';
+import { type DatabaseConnection } from '@supershop/database';
 import type { Request } from 'express';
 import { DomainError } from '../../common/errors/domain-error';
 import { ZodValidationPipe } from '../../common/pipes/zod-validation.pipe';
 import { DATABASE_CONNECTION } from '../database/database.module';
 import { AuthGuard } from '../identity/auth.guard';
+import { resolveActiveTenantBySlug } from '../tenancy/public-tenant.util';
 import { CartService } from './cart.service';
 import { CheckoutService } from './checkout.service';
 
@@ -139,21 +140,7 @@ export class StoreController {
     if (!request.authSession) {
       throw DomainError.unauthorized('Authentication required.');
     }
-    const slug = tenantSlug?.trim().toLowerCase();
-    if (!slug) {
-      throw DomainError.tenantSelectionRequired();
-    }
-
-    const [tenant] = await this.dbConn.db
-      .select({ id: tenants.id })
-      .from(tenants)
-      .where(eq(tenants.slug, slug))
-      .limit(1);
-
-    if (!tenant) {
-      throw DomainError.notFound('Tenant not found.');
-    }
-
+    const tenant = await resolveActiveTenantBySlug(this.dbConn.db, tenantSlug);
     return { tenantId: tenant.id, customerId: request.authSession.user.id };
   }
 }

@@ -4,6 +4,7 @@ export type MerchantConfig = {
   branchId?: string;
   accessToken?: string;
 };
+
 export type MerchantOrder = {
   id: string;
   orderNumber: string;
@@ -24,13 +25,18 @@ export function getMerchantConfig(): MerchantConfig {
   };
 }
 
+export function isMerchantApiConfigured(config: MerchantConfig): boolean {
+  return Boolean(config.apiBaseUrl && config.tenantSlug && config.branchId && config.accessToken);
+}
+
 async function request<T>(
   config: MerchantConfig,
   path: string,
   init: RequestInit = {},
 ): Promise<T> {
-  if (!config.apiBaseUrl || !config.tenantSlug || !config.accessToken)
+  if (!config.apiBaseUrl || !config.tenantSlug || !config.accessToken) {
     throw new Error('Merchant API configuration is incomplete.');
+  }
   const response = await fetch(`${config.apiBaseUrl.replace(/\/$/, '')}${path}`, {
     ...init,
     headers: {
@@ -61,10 +67,14 @@ export function transitionOrder(
   branchId: string,
   orderId: string,
   status: string,
-  handoverCode?: string,
+  options?: { handoverCode?: string; reason?: string },
 ): Promise<{ orderId: string; status: string; handoverCode?: string }> {
   return request(config, `/merchant/branches/${branchId}/orders/${orderId}/transition`, {
     method: 'POST',
-    body: JSON.stringify({ status, handoverCode }),
+    body: JSON.stringify({
+      status,
+      ...(options?.handoverCode ? { handoverCode: options.handoverCode } : {}),
+      ...(options?.reason ? { reason: options.reason } : {}),
+    }),
   });
 }

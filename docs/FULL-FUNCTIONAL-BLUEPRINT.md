@@ -8,14 +8,14 @@ SuperShop is a multi-tenant local grocery commerce and fulfillment platform. A t
 
 ## Roles
 
-| Role | Main capabilities |
-|---|---|
-| Customer | Browse, search, cart, checkout, order tracking, substitution response, issues |
-| Tenant owner | Shop account, branches, managers, billing and reports |
-| Branch manager | Branch catalog, price, inventory, staff, orders and slots |
-| Seller/picker | Pick items, mark unavailable, propose substitutions, pack orders |
-| Delivery staff | Assigned deliveries, delivery status and OTP handover |
-| SaaS admin/support | Tenants, subscriptions, support and audited platform access |
+| Role               | Main capabilities                                                             |
+| ------------------ | ----------------------------------------------------------------------------- |
+| Customer           | Browse, search, cart, checkout, order tracking, substitution response, issues |
+| Tenant owner       | Shop account, branches, managers, billing and reports                         |
+| Branch manager     | Branch catalog, price, inventory, staff, orders and slots                     |
+| Seller/picker      | Pick items, mark unavailable, propose substitutions, pack orders              |
+| Delivery staff     | Assigned deliveries, delivery status and OTP handover                         |
+| SaaS admin/support | Tenants, subscriptions, support and audited platform access                   |
 
 ## Architecture
 

@@ -4,9 +4,13 @@ import {
   loginRequestSchema,
   refreshRequestSchema,
   registerRequestSchema,
+  sendOtpRequestSchema,
+  verifyOtpRequestSchema,
   type LoginRequest,
   type RefreshRequest,
   type RegisterRequest,
+  type SendOtpRequest,
+  type VerifyOtpRequest,
 } from '@supershop/contracts';
 import type { Request, Response } from 'express';
 import { DomainError } from '../../common/errors/domain-error';
@@ -22,11 +26,13 @@ import { ZodValidationPipe } from '../../common/pipes/zod-validation.pipe';
 import { APP_ENV } from '../config/config.module';
 import { AuthGuard } from './auth.guard';
 import { IdentityService } from './identity.service';
+import { OtpService } from './otp.service';
 
 @Controller('auth')
 export class IdentityController {
   constructor(
     private readonly identityService: IdentityService,
+    private readonly otpService: OtpService,
     @Inject(APP_ENV) private readonly env: AppEnvironment,
   ) {}
 
@@ -52,6 +58,28 @@ export class IdentityController {
     @Res({ passthrough: true }) response: Response,
   ) {
     const { user, tokens } = await this.identityService.login(body);
+    setAuthCookies(response, tokens, this.useSecureCookies());
+    return {
+      user,
+      accessToken: tokens.accessToken,
+      refreshToken: tokens.refreshToken,
+      expiresAt: tokens.accessExpiresAt,
+    };
+  }
+
+  @Post('send-otp')
+  @HttpCode(200)
+  async sendOtp(@Body(new ZodValidationPipe(sendOtpRequestSchema)) body: SendOtpRequest) {
+    return this.otpService.sendOtp(body);
+  }
+
+  @Post('verify-otp')
+  @HttpCode(200)
+  async verifyOtp(
+    @Body(new ZodValidationPipe(verifyOtpRequestSchema)) body: VerifyOtpRequest,
+    @Res({ passthrough: true }) response: Response,
+  ) {
+    const { user, tokens } = await this.otpService.verifyOtp(body);
     setAuthCookies(response, tokens, this.useSecureCookies());
     return {
       user,

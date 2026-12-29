@@ -826,3 +826,94 @@ export const idempotencyKeys = pgTable(
     ),
   ],
 );
+
+// --- Phase 6: Customer notifications, push tokens & phone OTP auth ---
+
+export const pushPlatformEnum = pgEnum('push_platform', ['expo', 'ios', 'android', 'web']);
+
+export const notifications = pgTable(
+  'notifications',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    tenantId: uuid('tenant_id')
+      .notNull()
+      .references(() => tenants.id, { onDelete: 'restrict' }),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    orderId: uuid('order_id'),
+    type: varchar('type', { length: 64 }).notNull(),
+    title: varchar('title', { length: 160 }).notNull(),
+    body: varchar('body', { length: 500 }).notNull(),
+    data: jsonb('data').$type<Record<string, unknown>>().notNull().default({}),
+    readAt: timestamp('read_at', { withTimezone: true }),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    foreignKey({
+      name: 'notifications_tenant_order_fk',
+      columns: [table.tenantId, table.orderId],
+      foreignColumns: [orders.tenantId, orders.id],
+    }).onDelete('cascade'),
+    index('notifications_tenant_user_created_idx').on(
+      table.tenantId,
+      table.userId,
+      table.createdAt,
+    ),
+    index('notifications_tenant_user_unread_idx')
+      .on(table.tenantId, table.userId)
+      .where(sql`${table.readAt} is null`),
+    index('notifications_tenant_order_idx').on(table.tenantId, table.orderId),
+  ],
+);
+
+export const pushDeviceTokens = pgTable(
+  'push_device_tokens',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    tenantId: uuid('tenant_id')
+      .notNull()
+      .references(() => tenants.id, { onDelete: 'restrict' }),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    token: varchar('token', { length: 255 }).notNull(),
+    platform: pushPlatformEnum('platform').notNull(),
+    deviceLabel: varchar('device_label', { length: 120 }),
+    isActive: boolean('is_active').notNull().default(true),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    uniqueIndex('push_device_tokens_tenant_user_token_unique').on(
+      table.tenantId,
+      table.userId,
+      table.token,
+    ),
+    index('push_device_tokens_tenant_user_active_idx').on(
+      table.tenantId,
+      table.userId,
+      table.isActive,
+    ),
+  ],
+);
+
+export const phoneOtpChallenges = pgTable(
+  'phone_otp_challenges',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    phone: varchar('phone', { length: 32 }).notNull(),
+    codeHash: varchar('code_hash', { length: 64 }).notNull(),
+    codeSalt: varchar('code_salt', { length: 32 }).notNull(),
+    attempts: integer('attempts').notNull().default(0),
+    maxAttempts: integer('max_attempts').notNull().default(5),
+    expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+    consumedAt: timestamp('consumed_at', { withTimezone: true }),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    index('phone_otp_challenges_phone_created_idx').on(table.phone, table.createdAt),
+    check('phone_otp_challenges_attempts_non_negative', sql`${table.attempts} >= 0`),
+    check('phone_otp_challenges_max_attempts_positive', sql`${table.maxAttempts} >= 1`),
+  ],
+);

@@ -4,7 +4,7 @@ Multi-tenant SuperShop commerce and fulfillment platform.
 
 ## Project progress
 
-The project has completed the MVP foundation, customer ordering core, and merchant fulfillment slice. Phase 6 is now in progress with the first customer-app visual slice implemented; customer order timeline and notification work remain next.
+The project has completed the MVP foundation, customer ordering core, merchant fulfillment slice, and Phase 6 customer experience (responsive web storefront, customer mobile app, guest browse with phone OTP checkout, timestamped order timeline, and in-app notifications with push-token registration).
 
 ```mermaid
 flowchart LR
@@ -21,28 +21,33 @@ flowchart LR
     classDef done fill:#d1fae5,stroke:#059669,color:#064e3b;
     classDef current fill:#fef3c7,stroke:#d97706,color:#78350f;
     classDef next fill:#dbeafe,stroke:#2563eb,color:#1e3a8a;
-    class P0,P1,P2,P3,P4,P5 done;
-    class P6 current;
-    class P7,P8,P9 next;
+    class P0,P1,P2,P3,P4,P5,P6 done;
+    class P7 current;
+    class P8,P9 next;
 ```
 
-| Phase | Area                                                          | Status         |
-| ----- | ------------------------------------------------------------- | -------------- |
-| 0     | Repository foundation, health checks and local infrastructure | ✅ Complete    |
-| 1     | Identity, tenants, branches and RBAC                          | ✅ Complete    |
-| 2     | Catalog, variants, pricing and availability                   | ✅ Complete    |
-| 3     | Inventory ledger, reservations and auditing                   | ✅ Complete    |
-| 4     | Cart, server-side pricing and COD/pickup checkout             | ✅ Complete    |
-| 5     | Merchant order queue and fulfillment state machine            | ✅ Complete    |
-| 6     | Customer storefront/app, order timeline and notifications     | 🔄 In progress |
-| 7     | POS import and connector integration                          | ⏳ Planned     |
-| 8–9   | SaaS operations, white-label and retention features           | ⏳ Planned     |
+| Phase | Area                                                          | Status      |
+| ----- | ------------------------------------------------------------- | ----------- |
+| 0     | Repository foundation, health checks and local infrastructure | ✅ Complete |
+| 1     | Identity, tenants, branches and RBAC                          | ✅ Complete |
+| 2     | Catalog, variants, pricing and availability                   | ✅ Complete |
+| 3     | Inventory ledger, reservations and auditing                   | ✅ Complete |
+| 4     | Cart, server-side pricing and COD/pickup checkout             | ✅ Complete |
+| 5     | Merchant order queue and fulfillment state machine            | ✅ Complete |
+| 6     | Customer storefront/app, order timeline and notifications     | ✅ Complete |
+| 7     | POS import and connector integration                          | ⏳ Planned  |
+| 8–9   | SaaS operations, white-label and retention features           | ⏳ Planned  |
 
 ### Current visual application status
 
-The customer app now includes a visual demo flow for product browsing, search, product details, cart, checkout, order confirmation and order history. The merchant app includes a branch-scoped fulfillment queue with accept, picking, packing, pickup readiness, dispatch and handover completion actions. Both apps run in demo mode by default for visual testing. Configure `EXPO_PUBLIC_API_URL`, `EXPO_PUBLIC_TENANT_SLUG`, `EXPO_PUBLIC_BRANCH_ID` and `EXPO_PUBLIC_ACCESS_TOKEN` to connect them to the real API. The [admin page](apps/admin-web/src/app/page.tsx) and web storefront remain starter shells.
+The customer app and responsive web storefront (`apps/storefront`) now support guest browsing, search, category filters, multi-image product details, cart management, phone OTP (with 30s resend cooldown) or email sign-in, sign-out, server-side checkout quotes with payload-bound idempotency keys, order history, timestamped order status timelines (`order_status_history`), itemized receipt breakdowns, handover-readiness notices, retryable error states, and an in-app notifications inbox (`Alerts`) with unread filtering and mark-read actions. The merchant app includes a branch-scoped fulfillment queue with accept, reject/cancel, picking, packing, pickup readiness, dispatch, and handover completion actions. Both customer clients run in clearly labeled **Demo** mode when API environment variables are absent:
 
-**Last verified:** API unit tests (6 suites, 14 tests), API integration tests (4 suites, 20 tests), package typechecks, and the Phase 5 fulfillment flow passed with local PostgreSQL and Redis available.
+- Customer mobile app (`apps/customer-app`): `EXPO_PUBLIC_API_URL`, `EXPO_PUBLIC_TENANT_SLUG`, `EXPO_PUBLIC_BRANCH_ID`, and optional `EXPO_PUBLIC_ACCESS_TOKEN` (guests can browse and verify via OTP without a preconfigured token).
+- Web storefront (`apps/storefront`): `NEXT_PUBLIC_API_URL`, and optional `NEXT_PUBLIC_TENANT_SLUG` / `NEXT_PUBLIC_BRANCH_ID`.
+
+The [admin page](apps/admin-web/src/app/page.tsx) remains a starter shell. Production deployments must bind real adapters for `OTP_SENDER` (SMS gateway) and `PUSH_ADAPTER` (FCM/APNs/Expo Push); outside production, `NoopOtpSender` returns `devCode` on `/api/v1/auth/send-otp` for local testing and `NoopPushAdapter` accepts deliveries without logging tokens or PII.
+
+**Last verified:** `pnpm format:check`, `pnpm lint`, `pnpm typecheck`, `pnpm build`, API unit tests (8 suites, 17 tests), `customer-app` unit tests (6 tests), `storefront` unit tests (3 tests), and all API integration suites (5 suites, 24 tests — tenancy/RBAC, catalog, inventory, fulfillment, and Phase 6 customer experience) passed with local PostgreSQL and Redis.
 
 ## Prerequisites
 
@@ -67,13 +72,13 @@ In another terminal, start the storefront:
 pnpm --filter @supershop/storefront dev
 ```
 
-To preview the Sprint 06 customer experience in Expo:
+To preview the customer mobile experience in Expo:
 
 ```bash
 pnpm --filter @supershop/customer-app dev
 ```
 
-Without Expo API environment variables, the customer app uses a local demo catalog so the visual flow can be tested immediately.
+Without Expo API environment variables, the customer app uses a local demo catalog so the visual flow can be tested immediately. Without `NEXT_PUBLIC_API_URL`, the web storefront similarly runs in demo mode.
 
 Then verify:
 

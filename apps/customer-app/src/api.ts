@@ -1,6 +1,33 @@
-import type { AppConfig, Cart, Order, Product, Quote } from './types';
+import { parseDecimalMajorToMinor } from './helpers';
+import type {
+  AppConfig,
+  AuthUser,
+  Cart,
+  CustomerNotification,
+  Order,
+  OrderDetail,
+  Product,
+  ProductImage,
+  PublicCategory,
+  Quote,
+} from './types';
 
-type CatalogResponse = { branch: { id: string; name: string; code: string }; items: Product[] };
+type RawApiProduct = Omit<Product, 'sellingPrice' | 'compareAtPrice'> & {
+  sellingPrice: number | string;
+  compareAtPrice: number | string | null;
+  images?: ProductImage[];
+};
+
+type CatalogResponse = {
+  branch: { id: string; name: string; code: string };
+  items: Product[];
+};
+
+type RawCatalogResponse = {
+  branch: { id: string; name: string; code: string };
+  items: RawApiProduct[];
+};
+
 const jsonHeaders = { 'Content-Type': 'application/json' };
 
 export function getAppConfig(): AppConfig {
@@ -13,18 +40,56 @@ export function getAppConfig(): AppConfig {
   };
 }
 
-export function isApiConfigured(config: AppConfig): boolean {
-  return Boolean(config.apiBaseUrl && config.tenantSlug && config.branchId && config.accessToken);
+/** Public catalog browsing only needs API URL, tenant slug, and branch ID (guest browse). */
+export function isPublicApiConfigured(config: AppConfig): boolean {
+  return Boolean(config.apiBaseUrl && config.tenantSlug && config.branchId);
 }
 
-async function request<T>(config: AppConfig, path: string, init: RequestInit = {}): Promise<T> {
-  if (!config.apiBaseUrl || !config.tenantSlug || !config.accessToken)
+export function isApiConfigured(config: AppConfig, sessionToken?: string | null): boolean {
+  return Boolean(isPublicApiConfigured(config) && (sessionToken ?? config.accessToken));
+}
+
+function getBaseUrl(config: AppConfig): string {
+  if (!config.apiBaseUrl) {
     throw new Error('The customer API is not configured. Running in demo mode.');
-  const response = await fetch(`${config.apiBaseUrl.replace(/\/$/, '')}${path}`, {
+  }
+  return config.apiBaseUrl.replace(/\/$/, '');
+}
+
+async function publicRequest<T>(
+  config: AppConfig,
+  path: string,
+  init: RequestInit = {},
+): Promise<T> {
+  const response = await fetch(`${getBaseUrl(config)}${path}`, {
     ...init,
     headers: {
       ...jsonHeaders,
-      Authorization: `Bearer ${config.accessToken}`,
+      ...(init.headers ?? {}),
+    },
+  });
+  if (!response.ok) {
+    const body = (await response.json().catch(() => null)) as { message?: string } | null;
+    throw new Error(body?.message ?? `Request failed with status ${response.status}.`);
+  }
+  return (await response.json()) as T;
+}
+
+async function authRequest<T>(
+  config: AppConfig,
+  path: string,
+  init: RequestInit = {},
+  tokenOverride?: string | null,
+): Promise<T> {
+  const token = tokenOverride ?? config.accessToken;
+  if (!config.apiBaseUrl || !config.tenantSlug || !token) {
+    throw new Error('Please sign in to continue.');
+  }
+  const response = await fetch(`${getBaseUrl(config)}${path}`, {
+    ...init,
+    headers: {
+      ...jsonHeaders,
+      Authorization: `Bearer ${token}`,
       'x-tenant-slug': config.tenantSlug,
       ...(init.headers ?? {}),
     },
@@ -36,45 +101,155 @@ async function request<T>(config: AppConfig, path: string, init: RequestInit = {
   return (await response.json()) as T;
 }
 
-export function fetchCatalog(config: AppConfig): Promise<CatalogResponse> {
+export async function fetchCategories(config: AppConfig): Promise<PublicCategory[]> {
+  if (!config.tenantSlug) return [];
+  const res = await publicRequest<{ items: PublicCategory[] }>(
+    config,
+    `/stores/${encodeURIComponent(config.tenantSlug)}/categories`,
+  );
+  return res.items;
+}
+
+export async function fetchCatalog(config: AppConfig): Promise<CatalogResponse> {
   if (!config.branchId || !config.tenantSlug) throw new Error('Store configuration is incomplete.');
-  return request<CatalogResponse>(
+  const raw = await publicRequest<RawCatalogResponse>(
     config,
     `/stores/${encodeURIComponent(config.tenantSlug)}/branches/${config.branchId}/catalog?limit=50`,
   );
+  return {
+    branch: raw.branch,
+    items: raw.items.map((item) => ({
+      ...item,
+      sellingPrice: parseDecimalMajorToMinor(item.sellingPrice),
+      compareAtPrice:
+        item.compareAtPrice !== null && item.compareAtPrice !== undefined
+          ? parseDecimalMajorToMinor(item.compareAtPrice)
+          : null,
+    })),
+  };
 }
-export function fetchCart(config: AppConfig): Promise<Cart> {
-  if (!config.branchId) throw new Error('Branch configuration is incomplete.');
-  return request<Cart>(config, `/store/cart?branchId=${config.branchId}`);
-}
-export function addCartItem(
+
+export function sendOtp(
   config: AppConfig,
-  input: { branchId: string; branchProductId: string; quantity: number; expectedVersion?: number },
-): Promise<Cart> {
-  return request<Cart>(config, '/store/cart/items', {
+  phone: string,
+): Promise<{ sent: true; expiresAt: string; devCode?: string }> {
+  return publicRequest(config, '/auth/send-otp', {
+    method: 'POST',
+    body: JSON.stringify({ phone }),
+  });
+}
+
+export function verifyOtp(
+  config: AppConfig,
+  input: { phone: string; code: string; displayName?: string },
+): Promise<{ user: AuthUser; accessToken: string; refreshToken: string; expiresAt: string }> {
+  return publicRequest(config, '/auth/verify-otp', {
     method: 'POST',
     body: JSON.stringify(input),
   });
 }
-export function updateCartItem(
+
+export function loginWithPassword(
   config: AppConfig,
-  itemId: string,
-  input: { quantity: number; expectedVersion: number },
-): Promise<Cart> {
-  return request<Cart>(config, `/store/cart/items/${itemId}`, {
-    method: 'PATCH',
+  input: { email: string; password: string },
+): Promise<{ user: AuthUser; accessToken: string; refreshToken: string; expiresAt: string }> {
+  return publicRequest(config, '/auth/login', {
+    method: 'POST',
     body: JSON.stringify(input),
   });
 }
-export function removeCartItem(
+
+export function logoutSession(config: AppConfig, token: string): Promise<{ ok: true }> {
+  return authRequest(config, '/auth/logout', { method: 'POST' }, token);
+}
+
+function normalizeCart(raw: Cart): Cart {
+  return {
+    ...raw,
+    items: raw.items.map((item) => ({ ...item, quantity: Number(item.quantity) })),
+  };
+}
+
+export async function fetchCart(config: AppConfig, token?: string | null): Promise<Cart> {
+  if (!config.branchId) throw new Error('Branch configuration is incomplete.');
+  const raw = await authRequest<Cart>(config, `/store/cart?branchId=${config.branchId}`, {}, token);
+  return normalizeCart(raw);
+}
+
+export async function addCartItem(
+  config: AppConfig,
+  input: { branchId: string; branchProductId: string; quantity: number; expectedVersion?: number },
+  token?: string | null,
+): Promise<Cart> {
+  const raw = await authRequest<Cart>(
+    config,
+    '/store/cart/items',
+    {
+      method: 'POST',
+      body: JSON.stringify({ ...input, quantity: String(input.quantity) }),
+    },
+    token,
+  );
+  return normalizeCart(raw);
+}
+
+export async function updateCartItem(
+  config: AppConfig,
+  itemId: string,
+  input: { quantity: number; expectedVersion: number },
+  token?: string | null,
+): Promise<Cart> {
+  const raw = await authRequest<Cart>(
+    config,
+    `/store/cart/items/${itemId}`,
+    {
+      method: 'PATCH',
+      body: JSON.stringify({
+        quantity: String(input.quantity),
+        expectedVersion: input.expectedVersion,
+      }),
+    },
+    token,
+  );
+  return normalizeCart(raw);
+}
+
+export async function removeCartItem(
   config: AppConfig,
   itemId: string,
   expectedVersion: number,
+  token?: string | null,
 ): Promise<Cart> {
-  return request<Cart>(config, `/store/cart/items/${itemId}?expectedVersion=${expectedVersion}`, {
-    method: 'DELETE',
-  });
+  const raw = await authRequest<Cart>(
+    config,
+    `/store/cart/items/${itemId}?expectedVersion=${expectedVersion}`,
+    { method: 'DELETE' },
+    token,
+  );
+  return normalizeCart(raw);
 }
+
+export function fetchCheckoutQuote(
+  config: AppConfig,
+  input: {
+    cartId: string;
+    expectedVersion: number;
+    fulfillmentMethod: 'delivery' | 'pickup';
+    pickupBranchId?: string;
+  },
+  token?: string | null,
+): Promise<Quote> {
+  return authRequest<Quote>(
+    config,
+    '/store/checkout/quote',
+    {
+      method: 'POST',
+      body: JSON.stringify(input),
+    },
+    token,
+  );
+}
+
 export function submitCheckout(
   config: AppConfig,
   input: {
@@ -83,15 +258,76 @@ export function submitCheckout(
     fulfillmentMethod: 'delivery' | 'pickup';
     paymentMethod: 'cod' | 'pay_at_pickup';
     pickupBranchId?: string;
+    notes?: string;
   },
+  idempotencyKey: string,
+  token?: string | null,
 ): Promise<{ order: Order }> {
-  return request<{ order: Order }>(config, '/store/checkout', {
-    method: 'POST',
-    headers: { 'idempotency-key': `mobile-${Date.now()}-${Math.random().toString(36).slice(2)}` },
-    body: JSON.stringify(input),
-  });
+  return authRequest<{ order: Order }>(
+    config,
+    '/store/checkout',
+    {
+      method: 'POST',
+      headers: { 'idempotency-key': idempotencyKey },
+      body: JSON.stringify(input),
+    },
+    token,
+  );
 }
-export async function fetchOrders(config: AppConfig): Promise<Order[]> {
-  const response = await request<{ items: Order[] }>(config, '/store/orders?limit=20');
+
+export async function fetchOrders(config: AppConfig, token?: string | null): Promise<Order[]> {
+  const response = await authRequest<{ items: Order[] }>(
+    config,
+    '/store/orders?limit=50',
+    {},
+    token,
+  );
   return response.items;
+}
+
+export function fetchOrderDetail(
+  config: AppConfig,
+  orderId: string,
+  token?: string | null,
+): Promise<OrderDetail> {
+  return authRequest<OrderDetail>(config, `/store/orders/${orderId}`, {}, token);
+}
+
+export function fetchNotifications(
+  config: AppConfig,
+  unreadOnly = false,
+  token?: string | null,
+): Promise<{ items: CustomerNotification[]; unreadCount: number }> {
+  const qs = unreadOnly ? '?unreadOnly=true&limit=50' : '?limit=50';
+  return authRequest<{ items: CustomerNotification[]; unreadCount: number }>(
+    config,
+    `/store/notifications${qs}`,
+    {},
+    token,
+  );
+}
+
+export function markNotificationRead(
+  config: AppConfig,
+  notificationId: string,
+  token?: string | null,
+): Promise<{ id: string; readAt: string }> {
+  return authRequest<{ id: string; readAt: string }>(
+    config,
+    `/store/notifications/${notificationId}/read`,
+    { method: 'POST' },
+    token,
+  );
+}
+
+export function markAllNotificationsRead(
+  config: AppConfig,
+  token?: string | null,
+): Promise<{ updatedCount: number }> {
+  return authRequest<{ updatedCount: number }>(
+    config,
+    '/store/notifications/read-all',
+    { method: 'POST' },
+    token,
+  );
 }

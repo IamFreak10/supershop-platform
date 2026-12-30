@@ -301,6 +301,43 @@ export function fetchOrderDetail(
   return request<OrderDetail>(config, `/store/orders/${orderId}`, { tenantSlug, token });
 }
 
+export function reorderOrder(
+  config: StorefrontConfig,
+  tenantSlug: string,
+  token: string,
+  orderId: string,
+): Promise<{
+  orderId: string;
+  cart: Cart;
+  addedCount: number;
+  skipped: Array<{ branchProductId: string; reason: string }>;
+}> {
+  return request<{
+    orderId: string;
+    cart: Cart;
+    addedCount: number;
+    skipped: Array<{ branchProductId: string; reason: string }>;
+  }>(config, `/store/orders/${orderId}/reorder`, {
+    tenantSlug,
+    token,
+    init: { method: 'POST' },
+  }).then(normalizeReorderResult);
+}
+
+function normalizeReorderResult(raw: {
+  orderId: string;
+  cart: Cart;
+  addedCount: number;
+  skipped: Array<{ branchProductId: string; reason: string }>;
+}): {
+  orderId: string;
+  cart: Cart;
+  addedCount: number;
+  skipped: Array<{ branchProductId: string; reason: string }>;
+} {
+  return { ...raw, cart: normalizeCart(raw.cart) };
+}
+
 export function fetchNotifications(
   config: StorefrontConfig,
   tenantSlug: string,

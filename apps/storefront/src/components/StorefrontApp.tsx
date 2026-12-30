@@ -18,6 +18,7 @@ import {
   markAllNotificationsRead,
   markNotificationRead,
   removeCartItem,
+  reorderOrder,
   sendOtp,
   submitCheckout,
   updateCartItem,
@@ -851,6 +852,61 @@ export function StorefrontApp() {
         const message = reason instanceof Error ? reason.message : 'Could not load order detail.';
         setOrderDetailError(message);
         setError(message);
+      } finally {
+        setBusy(false);
+      }
+    },
+    [activeStoreSlug, authedLive, config, demoOrderDetails, sessionToken],
+  );
+
+  const handleReorder = useCallback(
+    async (orderId: string) => {
+      setError(null);
+      setNotice(null);
+      if (!authedLive || !sessionToken) {
+        const detail = demoOrderDetails[orderId];
+        if (detail?.items.length) {
+          setCart((current) => {
+            const nextItems = [...current.items];
+            for (const item of detail.items) {
+              const quantity = Number(item.quantity);
+              const existing = nextItems.find(
+                (entry) => entry.branchProductId === item.branchProductId,
+              );
+              if (existing) {
+                existing.quantity += quantity;
+              } else {
+                nextItems.push({
+                  id: `demo-${item.branchProductId}`,
+                  branchProductId: item.branchProductId,
+                  quantity,
+                });
+              }
+            }
+            return { ...current, items: nextItems, version: current.version + 1 };
+          });
+        }
+        setNotice(
+          detail?.items.length ? 'Order items added to cart.' : 'No items available to reorder.',
+        );
+        setScreen('cart');
+        return;
+      }
+
+      setBusy(true);
+      try {
+        const result = await reorderOrder(config, activeStoreSlug, sessionToken, orderId);
+        setCart(result.cart);
+        setNotice(
+          result.skipped.length
+            ? `${result.addedCount} items added. ${result.skipped.length} unavailable items were skipped.`
+            : `${result.addedCount} items added to cart.`,
+        );
+        setScreen('cart');
+      } catch (reason: unknown) {
+        const message = reason instanceof Error ? reason.message : 'Could not reorder this order.';
+        setError(message);
+        setNotice(message);
       } finally {
         setBusy(false);
       }
@@ -1976,6 +2032,16 @@ export function StorefrontApp() {
             )}
             <span className="receipt-foot">Keep this receipt for pickup or delivery handover.</span>
           </div>
+          {(liveMode || authedLive) && (
+            <button
+              type="button"
+              className="btn-primary"
+              disabled={busy}
+              onClick={() => void handleReorder(selectedOrderDetail.order.id)}
+            >
+              {busy ? 'Adding items…' : 'Reorder'}
+            </button>
+          )}
         </>
       )}
     </section>

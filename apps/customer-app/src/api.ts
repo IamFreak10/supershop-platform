@@ -293,6 +293,27 @@ export function fetchOrderDetail(
   return authRequest<OrderDetail>(config, `/store/orders/${orderId}`, {}, token);
 }
 
+export function reorderOrder(
+  config: AppConfig,
+  orderId: string,
+  token?: string | null,
+): Promise<{
+  orderId: string;
+  cart: Cart;
+  addedCount: number;
+  skipped: Array<{ branchProductId: string; reason: string }>;
+}> {
+  return authRequest<{
+    orderId: string;
+    cart: Cart;
+    addedCount: number;
+    skipped: Array<{ branchProductId: string; reason: string }>;
+  }>(config, `/store/orders/${orderId}/reorder`, { method: 'POST' }, token).then((raw) => ({
+    ...raw,
+    cart: normalizeCart(raw.cart),
+  }));
+}
+
 export function fetchNotifications(
   config: AppConfig,
   unreadOnly = false,

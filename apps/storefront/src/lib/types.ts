@@ -78,7 +78,7 @@ export type Order = {
   status: string;
   paymentStatus: string;
   fulfillmentMethod: 'delivery' | 'pickup';
-  paymentMethod: 'cod' | 'pay_at_pickup';
+  paymentMethod: 'cod' | 'pay_at_pickup' | 'sslcommerz_sandbox';
   subtotalMinor?: number;
   discountMinor?: number;
   taxMinor?: number;

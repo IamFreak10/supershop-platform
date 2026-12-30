@@ -46,6 +46,7 @@ export function formatPaymentLabel(
 ): string {
   if (paymentStatus === 'paid') return 'Paid';
   if (paymentStatus === 'refunded') return 'Refunded';
+  if (paymentMethod === 'sslcommerz_sandbox') return 'SSLCommerz sandbox · unpaid';
   if (paymentMethod === 'pay_at_pickup' || fulfillmentMethod === 'pickup') {
     return 'Pay at pickup';
   }

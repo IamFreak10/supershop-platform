@@ -11,6 +11,7 @@ import {
   fetchNotifications,
   fetchOrderDetail,
   fetchOrders,
+  fetchPaymentMethods,
   fetchPublicBranches,
   fetchPublicCatalog,
   fetchPublicCategories,
@@ -24,6 +25,7 @@ import {
   reorderOrder,
   sendOtp,
   submitCheckout,
+  startSslcommerzPayment,
   updateCartItem,
   verifyOtp,
 } from '../lib/api';
@@ -193,6 +195,8 @@ export function StorefrontApp() {
   const [notice, setNotice] = useState<string | null>(null);
 
   const [fulfillment, setFulfillment] = useState<'delivery' | 'pickup'>('pickup');
+  const [sandboxPaymentEnabled, setSandboxPaymentEnabled] = useState(false);
+  const [sandboxPaymentSelected, setSandboxPaymentSelected] = useState(false);
   const [orderNotes, setOrderNotes] = useState('');
   const [quote, setQuote] = useState<Quote | null>(null);
   const [quoteLoading, setQuoteLoading] = useState(false);
@@ -296,12 +300,47 @@ export function StorefrontApp() {
   }, [otpCooldown]);
 
   useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const paymentResult = params.get('sslcommerz');
+    if (!paymentResult) return;
+    const messages: Record<string, string> = {
+      success: 'SSLCommerz sandbox payment was validated.',
+      review: 'Sandbox payment is pending manual review and is not marked paid.',
+      failed: 'Sandbox payment was not completed or could not be validated.',
+      cancelled: 'Sandbox payment was cancelled.',
+    };
+    setNotice(messages[paymentResult] ?? 'Returned from SSLCommerz sandbox.');
+    const orderId = params.get('orderId');
+    if (orderId) setLastOrderId(orderId);
+    setScreen('orders');
+    window.history.replaceState({}, '', window.location.pathname);
+  }, []);
+
+  useEffect(() => {
     const count =
       notifFilter === 'unread'
         ? notifications.filter((n) => !n.readAt).length
         : notifications.length;
     setFocusedNotifIdx((idx) => (count === 0 ? 0 : Math.min(idx, count - 1)));
   }, [notifications, notifFilter]);
+
+  useEffect(() => {
+    if (!authedLive || !sessionToken || !activeStoreSlug) {
+      setSandboxPaymentEnabled(false);
+      setSandboxPaymentSelected(false);
+      return;
+    }
+    void fetchPaymentMethods(config, activeStoreSlug, sessionToken)
+      .then((result) => {
+        setSandboxPaymentEnabled(result.sslcommerzSandboxEnabled);
+        if (!result.sslcommerzSandboxEnabled) setSandboxPaymentSelected(false);
+      })
+      .catch((reason: unknown) => {
+        setSandboxPaymentEnabled(false);
+        setSandboxPaymentSelected(false);
+        setError(reason instanceof Error ? reason.message : 'Could not load payment options.');
+      });
+  }, [activeStoreSlug, authedLive, config, sessionToken]);
 
   const refreshAuthedData = useCallback(
     async (tokenOverride?: string | null) => {
@@ -796,7 +835,11 @@ export function StorefrontApp() {
       cartId: cart.id,
       expectedVersion: cart.version,
       fulfillmentMethod: fulfillment,
-      paymentMethod: fulfillment === 'pickup' ? 'pay_at_pickup' : 'cod',
+      paymentMethod: sandboxPaymentSelected
+        ? 'sslcommerz_sandbox'
+        : fulfillment === 'pickup'
+          ? 'pay_at_pickup'
+          : 'cod',
       notes: trimmedNotes,
     });
     const idempotencyKey =
@@ -813,12 +856,26 @@ export function StorefrontApp() {
           cartId: cart.id,
           expectedVersion: cart.version,
           fulfillmentMethod: fulfillment,
-          paymentMethod: fulfillment === 'pickup' ? 'pay_at_pickup' : 'cod',
+          paymentMethod: sandboxPaymentSelected
+            ? 'sslcommerz_sandbox'
+            : fulfillment === 'pickup'
+              ? 'pay_at_pickup'
+              : 'cod',
           pickupBranchId: fulfillment === 'pickup' ? cart.branchId : undefined,
           notes: trimmedNotes || undefined,
         },
         idempotencyKey,
       );
+      if (sandboxPaymentSelected) {
+        const payment = await startSslcommerzPayment(
+          config,
+          activeStoreSlug,
+          sessionToken,
+          res.order.id,
+        );
+        window.location.assign(payment.paymentUrl);
+        return;
+      }
       setOrders((curr) => [res.order, ...curr]);
       setCart((curr) => ({ ...curr, id: null, items: [], version: 0 }));
       setLastOrderNumber(res.order.orderNumber);
@@ -1767,6 +1824,34 @@ export function StorefrontApp() {
           </div>
         </div>
 
+        {sandboxPaymentEnabled && (
+          <div className="field">
+            <span style={{ fontSize: 14, fontWeight: 600 }}>Payment method</span>
+            <div className="choice-grid" role="radiogroup" aria-label="Payment method">
+              <button
+                type="button"
+                role="radio"
+                aria-checked={!sandboxPaymentSelected}
+                className={`choice-card ${!sandboxPaymentSelected ? 'is-selected' : ''}`}
+                onClick={() => setSandboxPaymentSelected(false)}
+              >
+                <strong>{fulfillment === 'pickup' ? 'Pay at pickup' : 'Cash on delivery'}</strong>
+                <p>Pay when you collect or receive your order.</p>
+              </button>
+              <button
+                type="button"
+                role="radio"
+                aria-checked={sandboxPaymentSelected}
+                className={`choice-card ${sandboxPaymentSelected ? 'is-selected' : ''}`}
+                onClick={() => setSandboxPaymentSelected(true)}
+              >
+                <strong>SSLCommerz sandbox</strong>
+                <p>Developer testing only. No real payment is collected.</p>
+              </button>
+            </div>
+          </div>
+        )}
+
         <div className="field">
           <label htmlFor="order-notes">Notes for the store (optional)</label>
           <textarea
@@ -1806,7 +1891,13 @@ export function StorefrontApp() {
 
           <div className="summary-line is-muted">
             <span>Payment method</span>
-            <span>{fulfillment === 'pickup' ? 'Pay at pickup' : 'Cash on delivery'}</span>
+            <span>
+              {sandboxPaymentSelected
+                ? 'SSLCommerz sandbox (test only)'
+                : fulfillment === 'pickup'
+                  ? 'Pay at pickup'
+                  : 'Cash on delivery'}
+            </span>
           </div>
           <div className="summary-line is-muted">
             <span>Subtotal</span>

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Image,
+  Linking,
   Pressable,
   SafeAreaView,
   ScrollView,
@@ -24,6 +25,7 @@ import {
   fetchNotifications,
   fetchOrderDetail,
   fetchOrders,
+  fetchPaymentMethods,
   getAppConfig,
   isPublicApiConfigured,
   loginWithPassword,
@@ -34,6 +36,7 @@ import {
   reorderOrder,
   sendOtp,
   submitCheckout,
+  startSslcommerzPayment,
   updateCartItem,
   verifyOtp,
 } from './src/api';
@@ -222,6 +225,8 @@ export default function App() {
   const [notice, setNotice] = useState<string | null>(null);
 
   const [fulfillment, setFulfillment] = useState<'delivery' | 'pickup'>('pickup');
+  const [sandboxPaymentEnabled, setSandboxPaymentEnabled] = useState(false);
+  const [sandboxPaymentSelected, setSandboxPaymentSelected] = useState(false);
   const [orderNotes, setOrderNotes] = useState('');
   const [quote, setQuote] = useState<Quote | null>(null);
   const [quoteLoading, setQuoteLoading] = useState(false);
@@ -287,15 +292,72 @@ export default function App() {
     [config, livePublicMode, sessionToken],
   );
 
+  const handlePaymentReturn = useCallback(
+    (url: string) => {
+      let params: URLSearchParams;
+      try {
+        params = new URL(url).searchParams;
+      } catch {
+        return;
+      }
+      const paymentResult = params.get('sslcommerz');
+      if (!paymentResult) return;
+      const messages: Record<string, string> = {
+        success: 'SSLCommerz sandbox payment was validated.',
+        review: 'Sandbox payment is pending manual review and is not marked paid.',
+        failed: 'Sandbox payment was not completed or could not be validated.',
+        cancelled: 'Sandbox payment was cancelled.',
+      };
+      setNotice(messages[paymentResult] ?? 'Returned from SSLCommerz sandbox.');
+      const orderId = params.get('orderId');
+      if (orderId) setLastOrderId(orderId);
+      setScreen('orders');
+      void loadAuthedData();
+    },
+    [loadAuthedData],
+  );
+
   useEffect(() => {
     if (!livePublicMode) return;
     void loadCatalog();
   }, [livePublicMode, loadCatalog]);
 
   useEffect(() => {
+    const subscription = Linking.addEventListener('url', ({ url }) => handlePaymentReturn(url));
+    void Linking.getInitialURL()
+      .then((url) => {
+        if (url) handlePaymentReturn(url);
+      })
+      .catch((reason: unknown) => {
+        setError(
+          reason instanceof Error ? reason.message : 'Could not read the payment return URL.',
+        );
+      });
+    return () => subscription.remove();
+  }, [handlePaymentReturn]);
+
+  useEffect(() => {
     if (!liveAuthMode) return;
     void loadAuthedData();
   }, [liveAuthMode, loadAuthedData]);
+
+  useEffect(() => {
+    if (!liveAuthMode) {
+      setSandboxPaymentEnabled(false);
+      setSandboxPaymentSelected(false);
+      return;
+    }
+    void fetchPaymentMethods(config, sessionToken)
+      .then((result) => {
+        setSandboxPaymentEnabled(result.sslcommerzSandboxEnabled);
+        if (!result.sslcommerzSandboxEnabled) setSandboxPaymentSelected(false);
+      })
+      .catch((reason: unknown) => {
+        setSandboxPaymentEnabled(false);
+        setSandboxPaymentSelected(false);
+        setError(reason instanceof Error ? reason.message : 'Could not load payment options.');
+      });
+  }, [config, liveAuthMode, sessionToken]);
 
   useEffect(() => {
     if (otpCooldown <= 0) return;
@@ -803,7 +865,11 @@ export default function App() {
       cartId: cart.id,
       expectedVersion: cart.version,
       fulfillmentMethod: fulfillment,
-      paymentMethod: fulfillment === 'pickup' ? 'pay_at_pickup' : 'cod',
+      paymentMethod: sandboxPaymentSelected
+        ? 'sslcommerz_sandbox'
+        : fulfillment === 'pickup'
+          ? 'pay_at_pickup'
+          : 'cod',
       notes: trimmedNotes,
     });
     const idempotencyKey =
@@ -818,13 +884,22 @@ export default function App() {
           cartId: cart.id,
           expectedVersion: cart.version,
           fulfillmentMethod: fulfillment,
-          paymentMethod: fulfillment === 'pickup' ? 'pay_at_pickup' : 'cod',
+          paymentMethod: sandboxPaymentSelected
+            ? 'sslcommerz_sandbox'
+            : fulfillment === 'pickup'
+              ? 'pay_at_pickup'
+              : 'cod',
           pickupBranchId: fulfillment === 'pickup' ? cart.branchId : undefined,
           notes: trimmedNotes || undefined,
         },
         idempotencyKey,
         sessionToken,
       );
+      if (sandboxPaymentSelected) {
+        const payment = await startSslcommerzPayment(config, response.order.id, sessionToken);
+        await Linking.openURL(payment.paymentUrl);
+        return;
+      }
       setOrders((current) => [response.order, ...current]);
       setCart((current) => ({ ...current, id: null, items: [], version: 0 }));
       setLastOrderNumber(response.order.orderNumber);
@@ -1700,6 +1775,36 @@ export default function App() {
           </View>
         </View>
 
+        {sandboxPaymentEnabled ? (
+          <View style={styles.sectionBlock}>
+            <Text style={styles.fieldLabel}>Payment method</Text>
+            <View style={styles.choiceRow}>
+              <Pressable
+                accessibilityRole="radio"
+                accessibilityState={{ checked: !sandboxPaymentSelected }}
+                onPress={() => setSandboxPaymentSelected(false)}
+                style={[styles.choiceCard, !sandboxPaymentSelected && styles.choiceCardSelected]}
+              >
+                <Text style={styles.choiceTitle}>
+                  {fulfillment === 'pickup' ? 'Pay at pickup' : 'Cash on delivery'}
+                </Text>
+                <Text style={styles.choiceSub}>Pay when you collect or receive your order.</Text>
+              </Pressable>
+              <Pressable
+                accessibilityRole="radio"
+                accessibilityState={{ checked: sandboxPaymentSelected }}
+                onPress={() => setSandboxPaymentSelected(true)}
+                style={[styles.choiceCard, sandboxPaymentSelected && styles.choiceCardSelected]}
+              >
+                <Text style={styles.choiceTitle}>SSLCommerz sandbox</Text>
+                <Text style={styles.choiceSub}>
+                  Developer testing only. No real payment is collected.
+                </Text>
+              </Pressable>
+            </View>
+          </View>
+        ) : null}
+
         <View style={styles.sectionBlock}>
           <Text style={styles.fieldLabel}>Notes for the store (optional)</Text>
           <TextInput
@@ -1741,7 +1846,11 @@ export default function App() {
           <View style={styles.summaryLine}>
             <Text style={styles.summaryKey}>Payment method</Text>
             <Text style={styles.summaryVal}>
-              {fulfillment === 'pickup' ? 'Pay at pickup' : 'Cash on delivery'}
+              {sandboxPaymentSelected
+                ? 'SSLCommerz sandbox (test only)'
+                : fulfillment === 'pickup'
+                  ? 'Pay at pickup'
+                  : 'Cash on delivery'}
             </Text>
           </View>
           <View style={styles.summaryLine}>

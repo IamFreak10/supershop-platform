@@ -35,6 +35,11 @@ const schema = z
     SMS_FROM: z.string().min(1).max(32).optional(),
     PUSH_DRIVER: z.enum(['noop', 'expo']).default('noop'),
     EXPO_ACCESS_TOKEN: z.string().min(1).optional(),
+    SSLCOMMERZ_DRIVER: z.enum(['disabled', 'sandbox']).default('disabled'),
+    SSLCOMMERZ_STORE_ID: z.string().min(1).optional(),
+    SSLCOMMERZ_STORE_PASSWORD: z.string().min(1).optional(),
+    SSLCOMMERZ_CALLBACK_BASE_URL: z.string().url().optional(),
+    SSLCOMMERZ_RETURN_URL: z.string().url().default('http://localhost:3001'),
   })
   .superRefine((env, ctx) => {
     if (env.STORAGE_DRIVER === 's3') {
@@ -67,6 +72,38 @@ const schema = z
         path: ['STORAGE_DRIVER'],
         message: 'STORAGE_DRIVER must be "s3" in production.',
       });
+    }
+    if (env.NODE_ENV === 'production' && env.SSLCOMMERZ_DRIVER !== 'disabled') {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['SSLCOMMERZ_DRIVER'],
+        message: 'SSLCommerz sandbox payments must remain disabled in production.',
+      });
+    }
+    if (env.SSLCOMMERZ_DRIVER === 'sandbox') {
+      for (const key of [
+        'SSLCOMMERZ_STORE_ID',
+        'SSLCOMMERZ_STORE_PASSWORD',
+        'SSLCOMMERZ_CALLBACK_BASE_URL',
+      ] as const) {
+        if (!env[key]) {
+          ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            path: [key],
+            message: `${key} is required when SSLCOMMERZ_DRIVER=sandbox.`,
+          });
+        }
+      }
+      if (
+        env.SSLCOMMERZ_CALLBACK_BASE_URL &&
+        new URL(env.SSLCOMMERZ_CALLBACK_BASE_URL).protocol !== 'https:'
+      ) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['SSLCOMMERZ_CALLBACK_BASE_URL'],
+          message: 'SSLCommerz callback base URL must use HTTPS.',
+        });
+      }
     }
   });
 

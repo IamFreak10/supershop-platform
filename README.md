@@ -37,7 +37,7 @@ flowchart LR
 | 6     | Customer storefront/app, order timeline and notifications     | ✅ Complete    |
 | 7     | POS CSV import, validation preview and sync jobs              | 🚧 In progress |
 | 8     | Tenant onboarding and subscription foundations                | 🚧 In progress |
-| 9     | Retention and growth features                                 | ⏳ Planned     |
+| 9     | Saved lists and reorder                                       | 🚧 In progress |
 
 ### Current visual application status
 

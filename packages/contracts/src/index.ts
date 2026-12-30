@@ -656,3 +656,21 @@ export const createTenantOnboardingRequestSchema = z
   })
   .strict();
 export type CreateTenantOnboardingRequest = z.infer<typeof createTenantOnboardingRequestSchema>;
+
+// --- Phase 9: Saved lists and reorder ---
+
+export const createSavedListRequestSchema = z
+  .object({
+    branchId: uuidSchema,
+    name: z.string().trim().min(1).max(120),
+  })
+  .strict();
+export type CreateSavedListRequest = z.infer<typeof createSavedListRequestSchema>;
+
+export const addSavedListItemRequestSchema = z
+  .object({
+    branchProductId: uuidSchema,
+    quantity: positiveQuantityDecimalSchema,
+  })
+  .strict();
+export type AddSavedListItemRequest = z.infer<typeof addSavedListItemRequestSchema>;

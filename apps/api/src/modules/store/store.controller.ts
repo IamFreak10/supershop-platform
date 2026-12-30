@@ -13,7 +13,9 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import {
+  addSavedListItemRequestSchema,
   addCartItemRequestSchema,
+  createSavedListRequestSchema,
   checkoutQuoteRequestSchema,
   checkoutRequestSchema,
   getCartQuerySchema,
@@ -23,9 +25,11 @@ import {
   updateCartItemRequestSchema,
   uuidSchema,
   type AddCartItemRequest,
+  type AddSavedListItemRequest,
   type CheckoutQuoteRequest,
   type CheckoutRequest,
   type GetCartQuery,
+  type CreateSavedListRequest,
   type RemoveCartItemQuery,
   type StoreOrdersQuery,
   type UpdateCartItemRequest,
@@ -39,6 +43,7 @@ import { AuthGuard } from '../identity/auth.guard';
 import { resolveActiveTenantBySlug } from '../tenancy/public-tenant.util';
 import { CartService } from './cart.service';
 import { CheckoutService } from './checkout.service';
+import { RetentionService } from './retention.service';
 
 @Controller('store')
 @UseGuards(AuthGuard)
@@ -47,6 +52,7 @@ export class StoreController {
     @Inject(DATABASE_CONNECTION) private readonly dbConn: DatabaseConnection,
     private readonly cartService: CartService,
     private readonly checkoutService: CheckoutService,
+    private readonly retentionService: RetentionService,
   ) {}
 
   @Get('cart')
@@ -134,6 +140,77 @@ export class StoreController {
   ) {
     const { tenantId, customerId } = await this.resolveCustomerContext(request, tenantSlug);
     return this.checkoutService.getCustomerOrder(tenantId, customerId, orderId);
+  }
+
+  @Get('saved-lists')
+  async listSavedLists(
+    @Req() request: Request,
+    @Headers('x-tenant-slug') tenantSlug: string | undefined,
+  ) {
+    const { tenantId, customerId } = await this.resolveCustomerContext(request, tenantSlug);
+    return this.retentionService.listSavedLists(tenantId, customerId);
+  }
+
+  @Post('saved-lists')
+  async createSavedList(
+    @Req() request: Request,
+    @Headers('x-tenant-slug') tenantSlug: string | undefined,
+    @Body(new ZodValidationPipe(createSavedListRequestSchema)) body: CreateSavedListRequest,
+  ) {
+    const { tenantId, customerId } = await this.resolveCustomerContext(request, tenantSlug);
+    return this.retentionService.createSavedList(tenantId, customerId, body);
+  }
+
+  @Delete('saved-lists/:listId')
+  async deleteSavedList(
+    @Req() request: Request,
+    @Headers('x-tenant-slug') tenantSlug: string | undefined,
+    @Param('listId', new ZodValidationPipe(uuidSchema)) listId: string,
+  ) {
+    const { tenantId, customerId } = await this.resolveCustomerContext(request, tenantSlug);
+    return this.retentionService.deleteSavedList(tenantId, customerId, listId);
+  }
+
+  @Post('saved-lists/:listId/items')
+  async addSavedListItem(
+    @Req() request: Request,
+    @Headers('x-tenant-slug') tenantSlug: string | undefined,
+    @Param('listId', new ZodValidationPipe(uuidSchema)) listId: string,
+    @Body(new ZodValidationPipe(addSavedListItemRequestSchema)) body: AddSavedListItemRequest,
+  ) {
+    const { tenantId, customerId } = await this.resolveCustomerContext(request, tenantSlug);
+    return this.retentionService.addSavedListItem(tenantId, customerId, listId, body);
+  }
+
+  @Delete('saved-lists/:listId/items/:itemId')
+  async deleteSavedListItem(
+    @Req() request: Request,
+    @Headers('x-tenant-slug') tenantSlug: string | undefined,
+    @Param('listId', new ZodValidationPipe(uuidSchema)) listId: string,
+    @Param('itemId', new ZodValidationPipe(uuidSchema)) itemId: string,
+  ) {
+    const { tenantId, customerId } = await this.resolveCustomerContext(request, tenantSlug);
+    return this.retentionService.deleteSavedListItem(tenantId, customerId, listId, itemId);
+  }
+
+  @Post('saved-lists/:listId/add-to-cart')
+  async addSavedListToCart(
+    @Req() request: Request,
+    @Headers('x-tenant-slug') tenantSlug: string | undefined,
+    @Param('listId', new ZodValidationPipe(uuidSchema)) listId: string,
+  ) {
+    const { tenantId, customerId } = await this.resolveCustomerContext(request, tenantSlug);
+    return this.retentionService.addSavedListToCart(tenantId, customerId, listId);
+  }
+
+  @Post('orders/:orderId/reorder')
+  async reorderOrder(
+    @Req() request: Request,
+    @Headers('x-tenant-slug') tenantSlug: string | undefined,
+    @Param('orderId', new ZodValidationPipe(uuidSchema)) orderId: string,
+  ) {
+    const { tenantId, customerId } = await this.resolveCustomerContext(request, tenantSlug);
+    return this.retentionService.reorderOrder(tenantId, customerId, orderId);
   }
 
   private async resolveCustomerContext(request: Request, tenantSlug: string | undefined) {

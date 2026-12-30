@@ -263,7 +263,7 @@ export function submitCheckout(
     cartId: string;
     expectedVersion: number;
     fulfillmentMethod: 'delivery' | 'pickup';
-    paymentMethod: 'cod' | 'pay_at_pickup';
+    paymentMethod: 'cod' | 'pay_at_pickup' | 'sslcommerz_sandbox';
     pickupBranchId?: string;
     notes?: string;
   },
@@ -277,6 +277,27 @@ export function submitCheckout(
       headers: { 'idempotency-key': idempotencyKey },
       body: JSON.stringify(input),
     },
+  });
+}
+
+export function fetchPaymentMethods(
+  config: StorefrontConfig,
+  tenantSlug: string,
+  token: string,
+): Promise<{ methods: string[]; sslcommerzSandboxEnabled: boolean }> {
+  return request(config, '/store/payment-methods', { tenantSlug, token });
+}
+
+export function startSslcommerzPayment(
+  config: StorefrontConfig,
+  tenantSlug: string,
+  token: string,
+  orderId: string,
+): Promise<{ orderId: string; transactionId: string; paymentUrl: string }> {
+  return request(config, `/store/orders/${orderId}/sslcommerz-session`, {
+    tenantSlug,
+    token,
+    init: { method: 'POST' },
   });
 }
 

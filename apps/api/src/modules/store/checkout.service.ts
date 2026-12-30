@@ -24,6 +24,7 @@ import {
   type CreatedOrderNotification,
 } from '../notifications/notifications.service';
 import { PricingService } from './pricing.service';
+import { SslcommerzService } from './sslcommerz.service';
 
 @Injectable()
 export class CheckoutService {
@@ -32,6 +33,7 @@ export class CheckoutService {
     private readonly pricingService: PricingService,
     private readonly inventoryService: InventoryService,
     private readonly notificationsService: NotificationsService,
+    private readonly sslcommerzService: SslcommerzService,
   ) {}
 
   async getQuote(tenantId: string, customerId: string, input: CheckoutQuoteRequest) {
@@ -182,6 +184,21 @@ export class CheckoutService {
         cartVersion: cart.version,
         cartItems: items,
       });
+
+      if (input.paymentMethod === 'sslcommerz_sandbox') {
+        if (!this.sslcommerzService.isSandboxEnabled()) {
+          throw new DomainError(
+            503,
+            'SERVICE_UNAVAILABLE',
+            'SSLCommerz sandbox payments are not configured.',
+          );
+        }
+        if (quote.currency !== 'BDT' || quote.totalMinor < 1000 || quote.totalMinor > 50_000_000) {
+          throw DomainError.badRequest(
+            'SSLCommerz sandbox requires a BDT total between ৳10.00 and ৳500,000.00.',
+          );
+        }
+      }
 
       // 4. Create order (pending / unpaid)
       const orderNumber = `ORD-${Date.now().toString(36).toUpperCase()}-${randomBytes(3).toString('hex').toUpperCase()}`;

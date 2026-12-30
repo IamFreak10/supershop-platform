@@ -23,6 +23,15 @@ export class MerchantTenantController {
     return this.tenancyService.getMerchantTenant(request.tenantContext);
   }
 
+  @Get('subscription')
+  @RequirePermission('tenant.read')
+  getSubscription(@Req() request: Request) {
+    if (!request.tenantContext) {
+      throw DomainError.forbidden();
+    }
+    return this.tenancyService.getMerchantSubscription(request.tenantContext);
+  }
+
   @Patch()
   @RequirePermission('tenant.manage')
   updateTenant(

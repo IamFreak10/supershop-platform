@@ -1,5 +1,10 @@
 import { Inject, Injectable } from '@nestjs/common';
-import type { PublicBranch, PublicStore, UpdateTenantRequest } from '@supershop/contracts';
+import type {
+  CreateTenantOnboardingRequest,
+  PublicBranch,
+  PublicStore,
+  UpdateTenantRequest,
+} from '@supershop/contracts';
 import {
   and,
   asc,
@@ -11,6 +16,8 @@ import {
   permissions,
   rolePermissions,
   roles,
+  subscriptionPlans,
+  tenantSubscriptions,
   tenantMembers,
   tenants,
   type Database,
@@ -191,6 +198,174 @@ export class TenancyService {
       throw DomainError.notFound('Tenant not found.');
     }
     return tenant;
+  }
+
+  async onboardTenant(userId: string, input: CreateTenantOnboardingRequest, ipAddress?: string) {
+    const [slugOwner] = await this.dbConn.db
+      .select({ id: tenants.id })
+      .from(tenants)
+      .where(eq(tenants.slug, input.tenantSlug));
+    if (slugOwner) {
+      throw DomainError.conflict('A store with this slug already exists.');
+    }
+
+    const [ownerRole] = await this.dbConn.db
+      .select({ id: roles.id })
+      .from(roles)
+      .where(and(eq(roles.key, 'owner'), eq(roles.isSystem, true)));
+    if (!ownerRole) {
+      throw new Error('System owner role is not initialized.');
+    }
+
+    const [plan] = await this.dbConn.db
+      .select()
+      .from(subscriptionPlans)
+      .where(and(eq(subscriptionPlans.key, 'starter'), eq(subscriptionPlans.isActive, true)));
+    if (!plan) {
+      throw new Error('Starter subscription plan is not initialized.');
+    }
+
+    const result = await this.dbConn.db.transaction(async (tx) => {
+      const [tenant] = await tx
+        .insert(tenants)
+        .values({
+          name: input.tenantName,
+          slug: input.tenantSlug,
+          status: 'trial',
+          timezone: input.timezone,
+        })
+        .returning();
+      if (!tenant) throw new Error('Failed to create tenant.');
+
+      const [member] = await tx
+        .insert(tenantMembers)
+        .values({ tenantId: tenant.id, userId, status: 'active' })
+        .returning();
+      if (!member) throw new Error('Failed to create tenant membership.');
+
+      await tx.insert(memberRoles).values({
+        tenantId: tenant.id,
+        tenantMemberId: member.id,
+        roleId: ownerRole.id,
+      });
+
+      const [branch] = await tx
+        .insert(branches)
+        .values({
+          tenantId: tenant.id,
+          name: input.branchName,
+          code: input.branchCode,
+          address: input.branchAddress,
+          isActive: true,
+        })
+        .returning();
+      if (!branch) throw new Error('Failed to create tenant branch.');
+
+      await tx.insert(branchMembers).values({
+        tenantId: tenant.id,
+        branchId: branch.id,
+        tenantMemberId: member.id,
+        status: 'active',
+      });
+
+      const trialEndsAt = new Date();
+      trialEndsAt.setUTCDate(trialEndsAt.getUTCDate() + 14);
+      const [subscription] = await tx
+        .insert(tenantSubscriptions)
+        .values({
+          tenantId: tenant.id,
+          planId: plan.id,
+          status: 'trial',
+          trialEndsAt,
+        })
+        .returning();
+      if (!subscription) throw new Error('Failed to create tenant subscription.');
+
+      return { tenant, branch, subscription };
+    });
+
+    await this.auditService.record({
+      tenantId: result.tenant.id,
+      actorUserId: userId,
+      action: 'tenant.onboarding.completed',
+      entityType: 'tenant',
+      entityId: result.tenant.id,
+      afterData: {
+        tenantSlug: result.tenant.slug,
+        branchId: result.branch.id,
+        planId: result.subscription.planId,
+        subscriptionStatus: result.subscription.status,
+      },
+      ipAddress,
+    });
+
+    return {
+      tenant: {
+        id: result.tenant.id,
+        name: result.tenant.name,
+        slug: result.tenant.slug,
+        status: result.tenant.status,
+        timezone: result.tenant.timezone,
+      },
+      branch: {
+        id: result.branch.id,
+        name: result.branch.name,
+        code: result.branch.code,
+      },
+      subscription: {
+        status: result.subscription.status,
+        trialEndsAt: result.subscription.trialEndsAt,
+        plan: {
+          key: plan.key,
+          name: plan.name,
+          monthlyPrice: plan.monthlyPrice,
+          currency: plan.currency,
+          features: plan.features,
+          limits: plan.limits,
+        },
+      },
+    };
+  }
+
+  async getMerchantSubscription(ctx: TenantContext) {
+    const [subscription] = await this.dbConn.db
+      .select({
+        id: tenantSubscriptions.id,
+        status: tenantSubscriptions.status,
+        trialEndsAt: tenantSubscriptions.trialEndsAt,
+        currentPeriodEndsAt: tenantSubscriptions.currentPeriodEndsAt,
+        canceledAt: tenantSubscriptions.canceledAt,
+        planId: subscriptionPlans.id,
+        planKey: subscriptionPlans.key,
+        planName: subscriptionPlans.name,
+        monthlyPrice: subscriptionPlans.monthlyPrice,
+        currency: subscriptionPlans.currency,
+        features: subscriptionPlans.features,
+        limits: subscriptionPlans.limits,
+      })
+      .from(tenantSubscriptions)
+      .innerJoin(subscriptionPlans, eq(tenantSubscriptions.planId, subscriptionPlans.id))
+      .where(eq(tenantSubscriptions.tenantId, ctx.tenantId));
+
+    if (!subscription) {
+      throw DomainError.notFound('Subscription not found.');
+    }
+    return {
+      id: subscription.id,
+      status: subscription.status,
+      trialEndsAt: subscription.trialEndsAt,
+      currentPeriodEndsAt: subscription.currentPeriodEndsAt,
+      canceledAt: subscription.canceledAt,
+      plan: {
+        id: subscription.planId,
+        key: subscription.planKey,
+        name: subscription.planName,
+        monthlyPrice: subscription.monthlyPrice,
+        currency: subscription.currency,
+        features: subscription.features,
+        limits: subscription.limits,
+      },
+    };
   }
 
   async updateMerchantTenant(ctx: TenantContext, input: UpdateTenantRequest, ipAddress?: string) {

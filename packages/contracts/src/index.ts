@@ -627,3 +627,32 @@ export const posImportRowErrorSchema = z.object({
   value: z.string().optional(),
 });
 export type PosImportRowError = z.infer<typeof posImportRowErrorSchema>;
+
+// --- Phase 8: SaaS operations and tenant onboarding ---
+
+export const subscriptionStatusSchema = z.enum([
+  'trial',
+  'active',
+  'past_due',
+  'canceled',
+  'suspended',
+]);
+export type SubscriptionStatus = z.infer<typeof subscriptionStatusSchema>;
+
+export const createTenantOnboardingRequestSchema = z
+  .object({
+    tenantName: z.string().trim().min(2).max(120),
+    tenantSlug: slugSchema,
+    timezone: z.string().trim().min(3).max(64).default('Asia/Dhaka'),
+    branchName: z.string().trim().min(2).max(120),
+    branchCode: z
+      .string()
+      .trim()
+      .min(2)
+      .max(32)
+      .regex(/^[A-Za-z0-9_-]+$/)
+      .transform((value) => value.toUpperCase()),
+    branchAddress: z.string().trim().min(4).max(500),
+  })
+  .strict();
+export type CreateTenantOnboardingRequest = z.infer<typeof createTenantOnboardingRequestSchema>;

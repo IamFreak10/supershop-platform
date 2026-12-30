@@ -48,6 +48,7 @@ CREATE TABLE "external_product_mappings" (
 --> statement-breakpoint
 ALTER TABLE "pos_connections" ADD CONSTRAINT "pos_connections_tenant_id_tenants_id_fk" FOREIGN KEY ("tenant_id") REFERENCES "public"."tenants"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "pos_connections" ADD CONSTRAINT "pos_connections_tenant_branch_fk" FOREIGN KEY ("tenant_id","branch_id") REFERENCES "public"."branches"("tenant_id","id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "pos_connections" ADD CONSTRAINT "pos_connections_tenant_id_unique" UNIQUE ("tenant_id","id");--> statement-breakpoint
 ALTER TABLE "pos_sync_jobs" ADD CONSTRAINT "pos_sync_jobs_tenant_id_tenants_id_fk" FOREIGN KEY ("tenant_id") REFERENCES "public"."tenants"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "pos_sync_jobs" ADD CONSTRAINT "pos_sync_jobs_tenant_connection_fk" FOREIGN KEY ("tenant_id","pos_connection_id") REFERENCES "public"."pos_connections"("tenant_id","id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "pos_sync_jobs" ADD CONSTRAINT "pos_sync_jobs_tenant_branch_fk" FOREIGN KEY ("tenant_id","branch_id") REFERENCES "public"."branches"("tenant_id","id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint

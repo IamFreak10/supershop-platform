@@ -7,7 +7,8 @@ export type DomainErrorCode =
   | 'INSUFFICIENT_STOCK'
   | 'TOO_MANY_REQUESTS'
   | 'TENANT_SELECTION_REQUIRED'
-  | 'SERVICE_UNAVAILABLE';
+  | 'SERVICE_UNAVAILABLE'
+  | 'PAYLOAD_TOO_LARGE';
 
 export class DomainError extends Error {
   constructor(

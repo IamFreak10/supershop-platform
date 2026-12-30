@@ -431,4 +431,75 @@ describe('Day 3 — Catalog, variants and branch pricing (integration)', () => {
     expect(detail.body.images).toHaveLength(5);
     expect(detail.body.imageUrl).toBe(images[4]?.imageUrl);
   });
+
+  it('uploads real image bytes through signed local media endpoint, serves them, and rejects fake payloads', async () => {
+    const jpegBytes = Buffer.from([
+      0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46, 0x00, 0x01, 0x01, 0x00, 0x00,
+      0x01, 0xff, 0xd9,
+    ]);
+    const signedRes = await request(app.getHttpServer())
+      .post('/api/v1/merchant/products/upload-url')
+      .set('Authorization', `Bearer ${ownerAToken}`)
+      .send({ fileName: 'real.jpg', contentType: 'image/jpeg', sizeBytes: jpegBytes.length })
+      .expect(201);
+
+    const parsedUpload = new URL(signedRes.body.uploadUrl as string);
+    const uploadPath = `${parsedUpload.pathname}${parsedUpload.search}`;
+
+    // Reject oversized payload beyond signed maxBytes
+    await request(app.getHttpServer())
+      .put(uploadPath)
+      .set('Content-Type', 'image/jpeg')
+      .send(Buffer.from('not-a-real-jpeg-file-oversized'))
+      .expect(413);
+
+    // Reject spoofed non-image bytes within maxBytes even with a valid signature
+    await request(app.getHttpServer())
+      .put(uploadPath)
+      .set('Content-Type', 'image/jpeg')
+      .send(Buffer.from('not-a-real-jpg-123'))
+      .expect(400);
+
+    // Accept genuine JPEG bytes
+    const putRes = await request(app.getHttpServer())
+      .put(uploadPath)
+      .set('Content-Type', 'image/jpeg')
+      .send(jpegBytes)
+      .expect(200);
+    expect(putRes.body.objectKey).toBe(signedRes.body.objectKey);
+
+    // Serve back exact bytes with nosniff
+    const publicPath = new URL(signedRes.body.publicUrl as string).pathname;
+    const getRes = await request(app.getHttpServer())
+      .get(publicPath)
+      .buffer(true)
+      .parse((res, cb) => {
+        const chunks: Buffer[] = [];
+        res.on('data', (chunk: Buffer) => chunks.push(chunk));
+        res.on('end', () => cb(null, Buffer.concat(chunks)));
+      })
+      .expect(200);
+    expect(getRes.headers['content-type']).toContain('image/jpeg');
+    expect(getRes.headers['x-content-type-options']).toBe('nosniff');
+    expect((getRes.body as Buffer).equals(jpegBytes)).toBe(true);
+
+    // Attach to product and delete — file should also be cleaned up from local media storage
+    const prodRes = await request(app.getHttpServer())
+      .post('/api/v1/merchant/products')
+      .set('Authorization', `Bearer ${ownerAToken}`)
+      .send({ name: 'Media upload item', slug: `media-item-${runSuffix}`, baseUnit: 'piece' })
+      .expect(201);
+    const added = await request(app.getHttpServer())
+      .post(`/api/v1/merchant/products/${prodRes.body.id}/images`)
+      .set('Authorization', `Bearer ${ownerAToken}`)
+      .send({ imageKey: signedRes.body.objectKey })
+      .expect(201);
+    const imageId = added.body[0].id as string;
+
+    await request(app.getHttpServer())
+      .delete(`/api/v1/merchant/products/${prodRes.body.id}/images/${imageId}`)
+      .set('Authorization', `Bearer ${ownerAToken}`)
+      .expect(200);
+    await request(app.getHttpServer()).get(publicPath).expect(404);
+  });
 });

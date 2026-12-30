@@ -5,9 +5,18 @@ on:
   push:
     branches: [main]
 
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   verify:
+    name: Format, Lint, Typecheck, Unit Tests & Build
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -26,3 +35,55 @@ jobs:
       - run: pnpm typecheck
       - run: pnpm test
       - run: pnpm build
+
+  integration:
+    name: API Integration Tests (Postgres & Redis)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: supershop
+          POSTGRES_PASSWORD: supershop_ci_password
+          POSTGRES_DB: supershop
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd="pg_isready -U supershop -d supershop"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=10
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd="redis-cli ping"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=10
+    env:
+      NODE_ENV: test
+      API_PORT: 3000
+      DATABASE_URL: postgresql://supershop:supershop_ci_password@localhost:5432/supershop
+      REDIS_URL: redis://localhost:6379
+      CORS_ORIGIN: http://localhost:3001,http://localhost:3002
+      SESSION_TTL_HOURS: 24
+      REFRESH_TTL_DAYS: 30
+      STORAGE_DRIVER: local
+      OTP_DRIVER: noop
+      PUSH_DRIVER: noop
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11.25.0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @supershop/config --filter @supershop/contracts --filter @supershop/database --filter @supershop/shared-types build
+      - run: pnpm --filter @supershop/database db:migrate
+      - run: pnpm --filter @supershop/api test:integration

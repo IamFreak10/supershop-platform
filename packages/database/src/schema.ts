@@ -917,3 +917,130 @@ export const phoneOtpChallenges = pgTable(
     check('phone_otp_challenges_max_attempts_positive', sql`${table.maxAttempts} >= 1`),
   ],
 );
+
+// --- Phase 7: POS and CSV integrations ---
+
+export const posConnectionTypeEnum = pgEnum('pos_connection_type', ['csv', 'api', 'webhook']);
+export const posConnectionStatusEnum = pgEnum('pos_connection_status', [
+  'configured',
+  'active',
+  'disabled',
+  'error',
+]);
+export const posSyncJobTypeEnum = pgEnum('pos_sync_job_type', [
+  'products_import',
+  'stock_import',
+  'order_export',
+  'reconciliation',
+]);
+export const posSyncJobStatusEnum = pgEnum('pos_sync_job_status', [
+  'queued',
+  'running',
+  'completed',
+  'failed',
+  'cancelled',
+]);
+
+export const posConnections = pgTable(
+  'pos_connections',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    tenantId: uuid('tenant_id')
+      .notNull()
+      .references(() => tenants.id, { onDelete: 'cascade' }),
+    branchId: uuid('branch_id'),
+    providerName: varchar('provider_name', { length: 80 }).notNull(),
+    connectionType: posConnectionTypeEnum('connection_type').notNull(),
+    encryptedCredentials: jsonb('encrypted_credentials'),
+    status: posConnectionStatusEnum('status').notNull().default('configured'),
+    lastSyncedAt: timestamp('last_synced_at', { withTimezone: true }),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    foreignKey({
+      name: 'pos_connections_tenant_branch_fk',
+      columns: [table.tenantId, table.branchId],
+      foreignColumns: [branches.tenantId, branches.id],
+    }).onDelete('cascade'),
+    uniqueIndex('pos_connections_tenant_provider_branch_unique').on(
+      table.tenantId,
+      table.providerName,
+      table.branchId,
+    ),
+    index('pos_connections_tenant_status_idx').on(table.tenantId, table.status),
+  ],
+);
+
+export const posSyncJobs = pgTable(
+  'pos_sync_jobs',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    tenantId: uuid('tenant_id')
+      .notNull()
+      .references(() => tenants.id, { onDelete: 'cascade' }),
+    posConnectionId: uuid('pos_connection_id').notNull(),
+    branchId: uuid('branch_id'),
+    jobType: posSyncJobTypeEnum('job_type').notNull(),
+    status: posSyncJobStatusEnum('status').notNull().default('queued'),
+    idempotencyKey: varchar('idempotency_key', { length: 128 }),
+    sourceFileHash: varchar('source_file_hash', { length: 64 }),
+    payload: jsonb('payload').notNull().default('{}'),
+    startedAt: timestamp('started_at', { withTimezone: true }),
+    completedAt: timestamp('completed_at', { withTimezone: true }),
+    recordsTotal: integer('records_total').notNull().default(0),
+    recordsSuccess: integer('records_success').notNull().default(0),
+    recordsFailed: integer('records_failed').notNull().default(0),
+    errorSummary: jsonb('error_summary'),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    foreignKey({
+      name: 'pos_sync_jobs_tenant_connection_fk',
+      columns: [table.tenantId, table.posConnectionId],
+      foreignColumns: [posConnections.tenantId, posConnections.id],
+    }).onDelete('cascade'),
+    foreignKey({
+      name: 'pos_sync_jobs_tenant_branch_fk',
+      columns: [table.tenantId, table.branchId],
+      foreignColumns: [branches.tenantId, branches.id],
+    }).onDelete('cascade'),
+    uniqueIndex('pos_sync_jobs_tenant_idempotency_unique')
+      .on(table.tenantId, table.idempotencyKey)
+      .where(sql`${table.idempotencyKey} is not null`),
+    index('pos_sync_jobs_tenant_status_idx').on(table.tenantId, table.status),
+  ],
+);
+
+export const externalProductMappings = pgTable(
+  'external_product_mappings',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    tenantId: uuid('tenant_id')
+      .notNull()
+      .references(() => tenants.id, { onDelete: 'cascade' }),
+    posConnectionId: uuid('pos_connection_id').notNull(),
+    branchProductId: uuid('branch_product_id').notNull(),
+    externalProductId: varchar('external_product_id', { length: 128 }).notNull(),
+    externalSku: varchar('external_sku', { length: 80 }),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    foreignKey({
+      name: 'external_mappings_tenant_connection_fk',
+      columns: [table.tenantId, table.posConnectionId],
+      foreignColumns: [posConnections.tenantId, posConnections.id],
+    }).onDelete('cascade'),
+    foreignKey({
+      name: 'external_mappings_tenant_branch_product_fk',
+      columns: [table.tenantId, table.branchProductId],
+      foreignColumns: [branchProducts.tenantId, branchProducts.id],
+    }).onDelete('cascade'),
+    uniqueIndex('external_mappings_connection_external_unique').on(
+      table.posConnectionId,
+      table.externalProductId,
+    ),
+  ],
+);

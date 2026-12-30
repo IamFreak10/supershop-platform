@@ -1,0 +1,18 @@
+# Demo Product Image Sources & Licenses
+
+All demo product images in this directory (mirrored in `apps/customer-app/assets/products/`) are 1024×1024 JPEG assets.
+
+| File           | Source                                                                          | License                                                  | Notes                                                                                     |
+| -------------- | ------------------------------------------------------------------------------- | -------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
+| `apples.jpg`   | Existing repository asset                                                       | Project asset                                            | Primary Red Gala Apples                                                                   |
+| `milk.jpg`     | Existing repository asset                                                       | Project asset                                            | Primary Whole Farm Milk                                                                   |
+| `rice.jpg`     | Existing repository asset                                                       | Project asset                                            | Primary Aromatic Basmati Rice                                                             |
+| `apples-2.jpg` | Unsplash (`photo-1552255349-450c59a5ec8e`)                                      | Unsplash License                                         | Sliced red apple, background tone-matched                                                 |
+| `milk-2.jpg`   | Unsplash (`photo-1596151163116-98a5033814c2`)                                   | Unsplash License                                         | Glass of cold milk, background tone-matched                                               |
+| `rice-2.jpg`   | Pexels (`photo/36346840`)                                                       | Pexels License                                           | Macro long-grain white rice, center square crop                                           |
+| `eggs.jpg`     | Unsplash (`photo-1679602583037-dcc5ca743391`)                                   | Unsplash License                                         | Brown farm eggs in molded pulp carton, cropped & tone-matched                             |
+| `eggs-2.jpg`   | Unsplash (`photo-1587486913049-53fc88980cfc`)                                   | Unsplash License                                         | Three brown farm eggs, background tone-matched                                            |
+| `oil.jpg`      | Unsplash (`photo-1543416689-e3a7ed4dd3b2`)                                      | Unsplash License                                         | Clear glass bottle of golden cooking oil, straightened upright & seamless studio backdrop |
+| `oil-2.jpg`    | Unsplash (`photo-1552592074-ea7a91b851b3`)                                      | Unsplash License                                         | Cooking oil bottle neck & stainless pour spout, background tone-matched                   |
+| `coffee.jpg`   | Wikimedia Commons (`File:Roasted coffee beans in white bowl.png` by **Alorin**) | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0) | Resized to 1024×1024 JPEG, slight brightness/contrast balance                             |
+| `coffee-2.jpg` | Unsplash (`photo-1561766859-f29422062842`)                                      | Unsplash License                                         | Hands holding freshly roasted coffee beans                                                |

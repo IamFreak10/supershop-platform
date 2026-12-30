@@ -963,6 +963,7 @@ export const posConnections = pgTable(
       columns: [table.tenantId, table.branchId],
       foreignColumns: [branches.tenantId, branches.id],
     }).onDelete('cascade'),
+    unique('pos_connections_tenant_id_unique').on(table.tenantId, table.id),
     uniqueIndex('pos_connections_tenant_provider_branch_unique').on(
       table.tenantId,
       table.providerName,
@@ -1042,5 +1043,119 @@ export const externalProductMappings = pgTable(
       table.posConnectionId,
       table.externalProductId,
     ),
+  ],
+);
+
+// --- Phase 8: SaaS operations and subscriptions ---
+
+export const subscriptionStatusEnum = pgEnum('subscription_status', [
+  'trial',
+  'active',
+  'past_due',
+  'canceled',
+  'suspended',
+]);
+
+export const subscriptionPlans = pgTable(
+  'subscription_plans',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    key: varchar('key', { length: 64 }).notNull(),
+    name: varchar('name', { length: 100 }).notNull(),
+    monthlyPrice: numeric('monthly_price', { precision: 12, scale: 2 }).notNull().default('0'),
+    currency: varchar('currency', { length: 3 }).notNull().default('BDT'),
+    features: jsonb('features').notNull().default('{}'),
+    limits: jsonb('limits').notNull().default('{}'),
+    isActive: boolean('is_active').notNull().default(true),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    uniqueIndex('subscription_plans_key_unique').on(table.key),
+    index('subscription_plans_active_idx').on(table.isActive),
+  ],
+);
+
+export const tenantSubscriptions = pgTable(
+  'tenant_subscriptions',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    tenantId: uuid('tenant_id')
+      .notNull()
+      .references(() => tenants.id, { onDelete: 'cascade' }),
+    planId: uuid('plan_id')
+      .notNull()
+      .references(() => subscriptionPlans.id, { onDelete: 'restrict' }),
+    status: subscriptionStatusEnum('status').notNull().default('trial'),
+    trialEndsAt: timestamp('trial_ends_at', { withTimezone: true }),
+    currentPeriodEndsAt: timestamp('current_period_ends_at', { withTimezone: true }),
+    canceledAt: timestamp('canceled_at', { withTimezone: true }),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    uniqueIndex('tenant_subscriptions_tenant_unique').on(table.tenantId),
+    index('tenant_subscriptions_status_idx').on(table.status),
+  ],
+);
+
+// --- Phase 9: Saved lists and reorder ---
+
+export const savedLists = pgTable(
+  'saved_lists',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    tenantId: uuid('tenant_id')
+      .notNull()
+      .references(() => tenants.id, { onDelete: 'cascade' }),
+    customerId: uuid('customer_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    branchId: uuid('branch_id').notNull(),
+    name: varchar('name', { length: 120 }).notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    foreignKey({
+      name: 'saved_lists_tenant_branch_fk',
+      columns: [table.tenantId, table.branchId],
+      foreignColumns: [branches.tenantId, branches.id],
+    }).onDelete('cascade'),
+    unique('saved_lists_tenant_id_unique').on(table.tenantId, table.id),
+    index('saved_lists_tenant_customer_idx').on(table.tenantId, table.customerId),
+  ],
+);
+
+export const savedListItems = pgTable(
+  'saved_list_items',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    tenantId: uuid('tenant_id')
+      .notNull()
+      .references(() => tenants.id, { onDelete: 'cascade' }),
+    savedListId: uuid('saved_list_id').notNull(),
+    branchProductId: uuid('branch_product_id').notNull(),
+    quantity: numeric('quantity', { precision: 12, scale: 3 }).notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    foreignKey({
+      name: 'saved_list_items_tenant_list_fk',
+      columns: [table.tenantId, table.savedListId],
+      foreignColumns: [savedLists.tenantId, savedLists.id],
+    }).onDelete('cascade'),
+    foreignKey({
+      name: 'saved_list_items_tenant_branch_product_fk',
+      columns: [table.tenantId, table.branchProductId],
+      foreignColumns: [branchProducts.tenantId, branchProducts.id],
+    }).onDelete('restrict'),
+    uniqueIndex('saved_list_items_list_branch_product_unique').on(
+      table.savedListId,
+      table.branchProductId,
+    ),
+    index('saved_list_items_tenant_list_idx').on(table.tenantId, table.savedListId),
+    check('saved_list_items_quantity_positive', sql`${table.quantity} > 0`),
   ],
 );

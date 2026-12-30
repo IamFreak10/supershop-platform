@@ -36,7 +36,8 @@ flowchart LR
 | 5     | Merchant order queue and fulfillment state machine            | ✅ Complete    |
 | 6     | Customer storefront/app, order timeline and notifications     | ✅ Complete    |
 | 7     | POS CSV import, validation preview and sync jobs              | 🚧 In progress |
-| 8–9   | SaaS operations, white-label and retention features           | ⏳ Planned     |
+| 8     | Tenant onboarding and subscription foundations                | 🚧 In progress |
+| 9     | Saved lists and reorder                                       | 🚧 In progress |
 
 ### Current visual application status
 

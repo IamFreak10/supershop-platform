@@ -364,6 +364,36 @@ describe('Phase 6 — Customer experience, timeline, OTP & notifications (integr
     expect(replayOrder.body.order.id).toBe(firstOrder.body.order.id);
     const orderId = firstOrder.body.order.id as string;
 
+    const savedList = await request(app.getHttpServer())
+      .post('/api/v1/store/saved-lists')
+      .set(custAuthA)
+      .send({ branchId: branchAId, name: 'Weekly fruit' })
+      .expect(201);
+    await request(app.getHttpServer())
+      .post(`/api/v1/store/saved-lists/${savedList.body.id}/items`)
+      .set(custAuthA)
+      .send({ branchProductId, quantity: '3.000' })
+      .expect(201);
+    const savedLists = await request(app.getHttpServer())
+      .get('/api/v1/store/saved-lists')
+      .set(custAuthA)
+      .expect(200);
+    expect(savedLists.body.items).toHaveLength(1);
+    expect(savedLists.body.items[0].items).toHaveLength(1);
+
+    const savedCart = await request(app.getHttpServer())
+      .post(`/api/v1/store/saved-lists/${savedList.body.id}/add-to-cart`)
+      .set(custAuthA)
+      .expect(201);
+    expect(savedCart.body.addedCount).toBe(1);
+
+    const reorderCart = await request(app.getHttpServer())
+      .post(`/api/v1/store/orders/${orderId}/reorder`)
+      .set(custAuthA)
+      .expect(201);
+    expect(reorderCart.body.orderId).toBe(orderId);
+    expect(reorderCart.body.addedCount).toBe(1);
+
     // Customer detail omits internal secrets and includes branch, amounts, and initial timeline
     const initialDetail = await request(app.getHttpServer())
       .get(`/api/v1/store/orders/${orderId}`)

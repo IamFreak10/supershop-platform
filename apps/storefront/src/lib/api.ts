@@ -10,6 +10,7 @@ import type {
   Product,
   ProductImage,
   Quote,
+  SavedList,
   StoreInfo,
 } from './types';
 
@@ -320,6 +321,129 @@ export function fetchOrderDetail(
   orderId: string,
 ): Promise<OrderDetail> {
   return request<OrderDetail>(config, `/store/orders/${orderId}`, { tenantSlug, token });
+}
+
+export function reorderOrder(
+  config: StorefrontConfig,
+  tenantSlug: string,
+  token: string,
+  orderId: string,
+): Promise<{
+  orderId: string;
+  cart: Cart;
+  addedCount: number;
+  skipped: Array<{ branchProductId: string; reason: string }>;
+}> {
+  return request<{
+    orderId: string;
+    cart: Cart;
+    addedCount: number;
+    skipped: Array<{ branchProductId: string; reason: string }>;
+  }>(config, `/store/orders/${orderId}/reorder`, {
+    tenantSlug,
+    token,
+    init: { method: 'POST' },
+  }).then(normalizeReorderResult);
+}
+
+function normalizeReorderResult(raw: {
+  orderId: string;
+  cart: Cart;
+  addedCount: number;
+  skipped: Array<{ branchProductId: string; reason: string }>;
+}): {
+  orderId: string;
+  cart: Cart;
+  addedCount: number;
+  skipped: Array<{ branchProductId: string; reason: string }>;
+} {
+  return { ...raw, cart: normalizeCart(raw.cart) };
+}
+
+export function fetchSavedLists(
+  config: StorefrontConfig,
+  tenantSlug: string,
+  token: string,
+): Promise<SavedList[]> {
+  return request<{ items: SavedList[] }>(config, '/store/saved-lists', {
+    tenantSlug,
+    token,
+  }).then((result) => result.items);
+}
+
+export function createSavedList(
+  config: StorefrontConfig,
+  tenantSlug: string,
+  token: string,
+  input: { branchId: string; name: string },
+): Promise<SavedList> {
+  return request<SavedList>(config, '/store/saved-lists', {
+    tenantSlug,
+    token,
+    init: { method: 'POST', body: JSON.stringify(input) },
+  });
+}
+
+export function deleteSavedList(
+  config: StorefrontConfig,
+  tenantSlug: string,
+  token: string,
+  listId: string,
+): Promise<{ deleted: true }> {
+  return request(config, `/store/saved-lists/${listId}`, {
+    tenantSlug,
+    token,
+    init: { method: 'DELETE' },
+  });
+}
+
+export function addSavedListItem(
+  config: StorefrontConfig,
+  tenantSlug: string,
+  token: string,
+  listId: string,
+  input: { branchProductId: string; quantity: string },
+): Promise<{ id: string }> {
+  return request(config, `/store/saved-lists/${listId}/items`, {
+    tenantSlug,
+    token,
+    init: { method: 'POST', body: JSON.stringify(input) },
+  });
+}
+
+export function deleteSavedListItem(
+  config: StorefrontConfig,
+  tenantSlug: string,
+  token: string,
+  listId: string,
+  itemId: string,
+): Promise<{ deleted: true }> {
+  return request(config, `/store/saved-lists/${listId}/items/${itemId}`, {
+    tenantSlug,
+    token,
+    init: { method: 'DELETE' },
+  });
+}
+
+export function addSavedListToCart(
+  config: StorefrontConfig,
+  tenantSlug: string,
+  token: string,
+  listId: string,
+): Promise<{
+  cart: Cart;
+  addedCount: number;
+  skipped: Array<{ branchProductId: string; reason: string }>;
+}> {
+  return request<{
+    cart: Cart;
+    addedCount: number;
+    skipped: Array<{ branchProductId: string; reason: string }>;
+  }>(config, `/store/saved-lists/${listId}/add-to-cart`, {
+    tenantSlug,
+    token,
+    init: { method: 'POST' },
+  }).then((raw) => ({ ...raw, cart: normalizeCart(raw.cart) }));
 }
 
 export function fetchNotifications(

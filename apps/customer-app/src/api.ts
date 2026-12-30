@@ -10,6 +10,7 @@ import type {
   ProductImage,
   PublicCategory,
   Quote,
+  SavedList,
 } from './types';
 
 type RawApiProduct = Omit<Product, 'sellingPrice' | 'compareAtPrice'> & {
@@ -311,6 +312,101 @@ export function fetchOrderDetail(
   token?: string | null,
 ): Promise<OrderDetail> {
   return authRequest<OrderDetail>(config, `/store/orders/${orderId}`, {}, token);
+}
+
+export function reorderOrder(
+  config: AppConfig,
+  orderId: string,
+  token?: string | null,
+): Promise<{
+  orderId: string;
+  cart: Cart;
+  addedCount: number;
+  skipped: Array<{ branchProductId: string; reason: string }>;
+}> {
+  return authRequest<{
+    orderId: string;
+    cart: Cart;
+    addedCount: number;
+    skipped: Array<{ branchProductId: string; reason: string }>;
+  }>(config, `/store/orders/${orderId}/reorder`, { method: 'POST' }, token).then((raw) => ({
+    ...raw,
+    cart: normalizeCart(raw.cart),
+  }));
+}
+
+export function fetchSavedLists(config: AppConfig, token?: string | null): Promise<SavedList[]> {
+  return authRequest<{ items: SavedList[] }>(config, '/store/saved-lists', {}, token).then(
+    (result) => result.items,
+  );
+}
+
+export function createSavedList(
+  config: AppConfig,
+  input: { branchId: string; name: string },
+  token?: string | null,
+): Promise<SavedList> {
+  return authRequest<SavedList>(
+    config,
+    '/store/saved-lists',
+    { method: 'POST', body: JSON.stringify(input) },
+    token,
+  );
+}
+
+export function deleteSavedList(
+  config: AppConfig,
+  listId: string,
+  token?: string | null,
+): Promise<{ deleted: true }> {
+  return authRequest(config, `/store/saved-lists/${listId}`, { method: 'DELETE' }, token);
+}
+
+export function addSavedListItem(
+  config: AppConfig,
+  listId: string,
+  input: { branchProductId: string; quantity: string },
+  token?: string | null,
+): Promise<{ id: string }> {
+  return authRequest(
+    config,
+    `/store/saved-lists/${listId}/items`,
+    { method: 'POST', body: JSON.stringify(input) },
+    token,
+  );
+}
+
+export function deleteSavedListItem(
+  config: AppConfig,
+  listId: string,
+  itemId: string,
+  token?: string | null,
+): Promise<{ deleted: true }> {
+  return authRequest(
+    config,
+    `/store/saved-lists/${listId}/items/${itemId}`,
+    { method: 'DELETE' },
+    token,
+  );
+}
+
+export function addSavedListToCart(
+  config: AppConfig,
+  listId: string,
+  token?: string | null,
+): Promise<{
+  cart: Cart;
+  addedCount: number;
+  skipped: Array<{ branchProductId: string; reason: string }>;
+}> {
+  return authRequest<{
+    cart: Cart;
+    addedCount: number;
+    skipped: Array<{ branchProductId: string; reason: string }>;
+  }>(config, `/store/saved-lists/${listId}/add-to-cart`, { method: 'POST' }, token).then((raw) => ({
+    ...raw,
+    cart: normalizeCart(raw.cart),
+  }));
 }
 
 export function fetchNotifications(

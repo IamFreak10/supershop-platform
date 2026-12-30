@@ -21,23 +21,21 @@ flowchart LR
     classDef done fill:#d1fae5,stroke:#059669,color:#064e3b;
     classDef current fill:#fef3c7,stroke:#d97706,color:#78350f;
     classDef next fill:#dbeafe,stroke:#2563eb,color:#1e3a8a;
-    class P0,P1,P2,P3,P4,P5,P6 done;
-    class P7 current;
-    class P8,P9 next;
+    class P0,P1,P2,P3,P4,P5,P6,P7,P8,P9 done;
 ```
 
-| Phase | Area                                                          | Status         |
-| ----- | ------------------------------------------------------------- | -------------- |
-| 0     | Repository foundation, health checks and local infrastructure | ✅ Complete    |
-| 1     | Identity, tenants, branches and RBAC                          | ✅ Complete    |
-| 2     | Catalog, variants, pricing and availability                   | ✅ Complete    |
-| 3     | Inventory ledger, reservations and auditing                   | ✅ Complete    |
-| 4     | Cart, server-side pricing and COD/pickup checkout             | ✅ Complete    |
-| 5     | Merchant order queue and fulfillment state machine            | ✅ Complete    |
-| 6     | Customer storefront/app, order timeline and notifications     | ✅ Complete    |
-| 7     | POS CSV import, validation preview and sync jobs              | 🚧 In progress |
-| 8     | Tenant onboarding and subscription foundations                | 🚧 In progress |
-| 9     | Saved lists and reorder                                       | 🚧 In progress |
+| Phase | Area                                                          | Status      |
+| ----- | ------------------------------------------------------------- | ----------- |
+| 0     | Repository foundation, health checks and local infrastructure | ✅ Complete |
+| 1     | Identity, tenants, branches and RBAC                          | ✅ Complete |
+| 2     | Catalog, variants, pricing and availability                   | ✅ Complete |
+| 3     | Inventory ledger, reservations and auditing                   | ✅ Complete |
+| 4     | Cart, server-side pricing and COD/pickup checkout             | ✅ Complete |
+| 5     | Merchant order queue and fulfillment state machine            | ✅ Complete |
+| 6     | Customer storefront/app, order timeline and notifications     | ✅ Complete |
+| 7     | POS CSV import, validation preview and sync jobs              | ✅ Complete |
+| 8     | Tenant onboarding and subscription foundations                | ✅ Complete |
+| 9     | Saved lists and reorder                                       | ✅ Complete |
 
 ### Current visual application status
 

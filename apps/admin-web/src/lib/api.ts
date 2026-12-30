@@ -18,6 +18,10 @@ import type {
   RoleKey,
   SignedUploadResult,
   StaffMember,
+  PosConnection,
+  PosImportPreview,
+  PosSyncJob,
+  TenantSubscription,
 } from './types';
 
 export function getApiBaseUrl(): string {
@@ -101,6 +105,12 @@ async function apiRequest<T>(
 }
 
 export const adminApi = {
+  register: (payload: { email: string; password: string; displayName: string }) =>
+    apiRequest<AuthLoginResponse>('/auth/register', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
   login: (email: string, password: string) =>
     apiRequest<AuthLoginResponse>('/auth/login', {
       method: 'POST',
@@ -436,6 +446,91 @@ export const adminApi = {
   ) =>
     apiRequest<MerchantOrderDetail>(
       `/merchant/branches/${branchId}/orders/${orderId}/transition`,
+      { method: 'POST', body: JSON.stringify(payload) },
+      ctx,
+    ),
+
+  // POS CSV imports
+  listPosConnections: (ctx: RequestContext) =>
+    apiRequest<{ items: PosConnection[] }>('/merchant/pos/connections', {}, ctx),
+
+  createPosConnection: (
+    ctx: RequestContext,
+    payload: {
+      providerName: string;
+      connectionType: 'csv' | 'api' | 'webhook';
+      branchId?: string | null;
+    },
+  ) =>
+    apiRequest<PosConnection>(
+      '/merchant/pos/connections',
+      { method: 'POST', body: JSON.stringify(payload) },
+      ctx,
+    ),
+
+  testPosConnection: (ctx: RequestContext, connectionId: string) =>
+    apiRequest<{
+      id: string;
+      ok: boolean;
+      connectionType: string;
+      status: string;
+      checkedAt: string;
+    }>(`/merchant/pos/connections/${connectionId}/test`, { method: 'POST' }, ctx),
+
+  previewOrImportPosProducts: (
+    ctx: RequestContext,
+    payload: {
+      branchId: string;
+      posConnectionId?: string;
+      csv: string;
+      dryRun: boolean;
+      idempotencyKey?: string;
+    },
+  ) =>
+    apiRequest<PosImportPreview>(
+      '/merchant/pos/import/products',
+      { method: 'POST', body: JSON.stringify(payload) },
+      ctx,
+    ),
+
+  previewOrImportPosStock: (
+    ctx: RequestContext,
+    payload: {
+      branchId: string;
+      posConnectionId?: string;
+      csv: string;
+      dryRun: boolean;
+      idempotencyKey?: string;
+    },
+  ) =>
+    apiRequest<PosImportPreview>(
+      '/merchant/pos/import/stock',
+      { method: 'POST', body: JSON.stringify(payload) },
+      ctx,
+    ),
+
+  listPosSyncJobs: (ctx: RequestContext) =>
+    apiRequest<{ items: PosSyncJob[] }>('/merchant/pos/sync-jobs', {}, ctx),
+
+  retryPosSyncJob: (ctx: RequestContext, jobId: string) =>
+    apiRequest<PosImportPreview>(`/merchant/pos/sync-jobs/${jobId}/retry`, { method: 'POST' }, ctx),
+
+  getSubscription: (ctx: RequestContext) =>
+    apiRequest<TenantSubscription>('/merchant/tenant/subscription', {}, ctx),
+
+  onboardTenant: (
+    ctx: RequestContext,
+    payload: {
+      tenantName: string;
+      tenantSlug: string;
+      timezone: string;
+      branchName: string;
+      branchCode: string;
+      branchAddress: string;
+    },
+  ) =>
+    apiRequest<{ ok: true }>(
+      '/onboarding/tenant',
       { method: 'POST', body: JSON.stringify(payload) },
       ctx,
     ),

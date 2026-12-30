@@ -32,10 +32,12 @@ import {
 import { InventoryView } from './InventoryView';
 import { LoginView } from './LoginView';
 import { OrdersView } from './OrdersView';
+import { OnboardingView } from './OnboardingView';
 import { OverviewView } from './OverviewView';
+import { PosView } from './PosView';
 import { SettingsView } from './SettingsView';
 
-type Tab = 'overview' | 'catalog' | 'inventory' | 'orders' | 'team' | 'settings';
+type Tab = 'overview' | 'catalog' | 'inventory' | 'orders' | 'team' | 'pos' | 'settings';
 
 export function AdminApp() {
   const [booting, setBooting] = useState(true);
@@ -196,18 +198,13 @@ export function AdminApp() {
 
   if (!activeMembership) {
     return (
-      <main className="login-shell">
-        <div className="login-card">
-          <h1 className="login-title">No store membership</h1>
-          <p className="login-sub">
-            Signed in as {user.email ?? user.phone ?? user.displayName}, but this account has no
-            active merchant role.
-          </p>
-          <button type="button" className="btn" onClick={() => void handleLogout()}>
-            Sign out
-          </button>
-        </div>
-      </main>
+      <OnboardingView
+        ctx={{ token, tenantSlug: null }}
+        onComplete={async () => {
+          await hydrateSession(token);
+        }}
+        onLogout={handleLogout}
+      />
     );
   }
 
@@ -248,6 +245,14 @@ export function AdminApp() {
       Icon: UsersIcon,
       visible:
         hasPermission(permissions, 'branch.read') || hasPermission(permissions, 'staff.read'),
+    },
+    {
+      id: 'pos',
+      label: 'POS & CSV',
+      Icon: RefreshIcon,
+      visible:
+        hasPermission(permissions, 'inventory.read') ||
+        hasPermission(permissions, 'inventory.adjust'),
     },
     {
       id: 'settings',
@@ -456,6 +461,10 @@ export function AdminApp() {
               onReload={loadWorkspaceData}
               onNotify={notify}
             />
+          )}
+
+          {tab === 'pos' && (
+            <PosView ctx={ctx} permissions={permissions} activeBranch={activeBranch} />
           )}
 
           {tab === 'settings' && (

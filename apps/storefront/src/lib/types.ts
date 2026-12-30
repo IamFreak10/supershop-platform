@@ -136,3 +136,19 @@ export type AuthUser = {
   phone: string | null;
   displayName: string;
 };
+
+export type SavedListItem = {
+  id: string;
+  savedListId: string;
+  branchProductId: string;
+  quantity: string | number;
+};
+
+export type SavedList = {
+  id: string;
+  branchId: string;
+  name: string;
+  createdAt: string;
+  updatedAt: string;
+  items: SavedListItem[];
+};

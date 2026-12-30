@@ -14,7 +14,10 @@ import {
 } from 'react-native';
 import {
   addCartItem,
+  addSavedListToCart,
+  createSavedList,
   fetchCart,
+  fetchSavedLists,
   fetchCatalog,
   fetchCategories,
   fetchCheckoutQuote,
@@ -77,6 +80,7 @@ import type {
   OrderDetail,
   Product,
   Quote,
+  SavedList,
 } from './src/types';
 
 type Screen =
@@ -192,6 +196,8 @@ export default function App() {
     items: [],
   });
   const [orders, setOrders] = useState<Order[]>(livePublicMode ? [] : demoInitialOrders);
+  const [savedLists, setSavedLists] = useState<SavedList[]>([]);
+  const [savedListName, setSavedListName] = useState('');
   const [demoOrderDetails, setDemoOrderDetails] =
     useState<Record<string, OrderDetail>>(demoInitialOrderDetails);
   const [selectedOrderDetail, setSelectedOrderDetail] = useState<OrderDetail | null>(null);
@@ -306,13 +312,15 @@ export default function App() {
     setError(null);
     setOrdersError(null);
     try {
-      const [currentOrders, currentNotifications] = await Promise.all([
+      const [currentOrders, currentNotifications, currentLists] = await Promise.all([
         fetchOrders(config, sessionToken),
         fetchNotifications(config, false, sessionToken),
+        fetchSavedLists(config, sessionToken),
       ]);
       setOrders(currentOrders);
       setNotifications(currentNotifications.items);
       setUnreadCount(currentNotifications.unreadCount);
+      setSavedLists(currentLists);
     } catch (reason: unknown) {
       const message = reason instanceof Error ? reason.message : 'Could not refresh orders.';
       setOrdersError(message);
@@ -937,6 +945,45 @@ export default function App() {
     }
   };
 
+  const handleCreateSavedList = async () => {
+    if (!liveAuthMode || !savedListName.trim()) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const created = await createSavedList(
+        config,
+        { branchId: config.branchId ?? DEMO_BRANCH_ID, name: savedListName.trim() },
+        sessionToken,
+      );
+      setSavedLists((current) => [created, ...current]);
+      setSavedListName('');
+      setNotice('Saved list created.');
+    } catch (reason: unknown) {
+      setError(reason instanceof Error ? reason.message : 'Could not create saved list.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleAddSavedListToCart = async (listId: string) => {
+    if (!liveAuthMode) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const result = await addSavedListToCart(config, listId, sessionToken);
+      setCart(result.cart);
+      setNotice(
+        result.skipped.length
+          ? `${result.addedCount} items added. ${result.skipped.length} unavailable items were skipped.`
+          : `${result.addedCount} items added to cart.`,
+      );
+    } catch (reason: unknown) {
+      setError(reason instanceof Error ? reason.message : 'Could not add saved list to cart.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const handleOpenNotification = async (notification: CustomerNotification) => {
     if (!notification.readAt) {
       if (!liveAuthMode) {
@@ -1377,6 +1424,48 @@ export default function App() {
           </View>
         </>
       )}
+      {liveAuthMode ? (
+        <View style={styles.summaryCard}>
+          <Text style={styles.choiceTitle}>Saved lists</Text>
+          <Text style={styles.summaryNote}>Create a reusable list for this branch.</Text>
+          <View style={{ flexDirection: 'row', gap: 8, marginTop: 8 }}>
+            <TextInput
+              style={[styles.input, { flex: 1 }]}
+              value={savedListName}
+              onChangeText={setSavedListName}
+              placeholder="Weekly groceries"
+              placeholderTextColor={colors.inkMuted}
+            />
+            <Pressable
+              accessibilityRole="button"
+              disabled={busy || !savedListName.trim()}
+              onPress={() => void handleCreateSavedList()}
+              style={styles.primaryBtn}
+            >
+              <Text style={styles.primaryBtnText}>Create</Text>
+            </Pressable>
+          </View>
+          {savedLists.map((list) => (
+            <View key={list.id} style={styles.summaryLine}>
+              <View>
+                <Text style={styles.choiceTitle}>{list.name}</Text>
+                <Text style={styles.summaryNote}>{list.items.length} items</Text>
+              </View>
+              <Pressable
+                accessibilityRole="button"
+                disabled={busy}
+                onPress={() => void handleAddSavedListToCart(list.id)}
+                style={styles.secondaryBtn}
+              >
+                <Text style={styles.secondaryBtnText}>Add to cart</Text>
+              </Pressable>
+            </View>
+          ))}
+          {savedLists.length === 0 ? (
+            <Text style={styles.summaryNote}>No saved lists yet.</Text>
+          ) : null}
+        </View>
+      ) : null}
     </View>
   );
 

@@ -3,7 +3,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   addCartItem,
+  addSavedListToCart,
+  createSavedList,
   fetchCart,
+  fetchSavedLists,
   fetchCheckoutQuote,
   fetchNotifications,
   fetchOrderDetail,
@@ -51,6 +54,7 @@ import type {
   OrderDetail,
   Product,
   Quote,
+  SavedList,
   StoreInfo,
 } from '../lib/types';
 import {
@@ -158,6 +162,8 @@ export function StorefrontApp() {
   const authedLive = liveMode && Boolean(sessionToken);
 
   const [orders, setOrders] = useState<Order[]>(liveMode ? [] : initialDemo.orders);
+  const [savedLists, setSavedLists] = useState<SavedList[]>([]);
+  const [savedListName, setSavedListName] = useState('');
   const [demoOrderDetails, setDemoOrderDetails] = useState<Record<string, OrderDetail>>(
     initialDemo.orderDetails,
   );
@@ -305,13 +311,15 @@ export function StorefrontApp() {
       setError(null);
       setOrdersError(null);
       try {
-        const [currentOrders, currentNotifs] = await Promise.all([
+        const [currentOrders, currentNotifs, currentLists] = await Promise.all([
           fetchOrders(config, activeStoreSlug, token),
           fetchNotifications(config, activeStoreSlug, token),
+          fetchSavedLists(config, activeStoreSlug, token),
         ]);
         setOrders(currentOrders);
         setNotifications(currentNotifs.items);
         setUnreadCount(currentNotifs.unreadCount);
+        setSavedLists(currentLists);
       } catch (reason: unknown) {
         const message = reason instanceof Error ? reason.message : 'Could not refresh orders.';
         setOrdersError(message);
@@ -914,6 +922,47 @@ export function StorefrontApp() {
     [activeStoreSlug, authedLive, config, demoOrderDetails, sessionToken],
   );
 
+  const handleCreateSavedList = useCallback(async () => {
+    if (!authedLive || !sessionToken || !savedListName.trim()) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const created = await createSavedList(config, activeStoreSlug, sessionToken, {
+        branchId: activeBranchId,
+        name: savedListName.trim(),
+      });
+      setSavedLists((current) => [created, ...current]);
+      setSavedListName('');
+      setNotice('Saved list created.');
+    } catch (reason: unknown) {
+      setError(reason instanceof Error ? reason.message : 'Could not create saved list.');
+    } finally {
+      setBusy(false);
+    }
+  }, [activeBranchId, activeStoreSlug, authedLive, config, savedListName, sessionToken]);
+
+  const handleAddSavedListToCart = useCallback(
+    async (listId: string) => {
+      if (!authedLive || !sessionToken) return;
+      setBusy(true);
+      setError(null);
+      try {
+        const result = await addSavedListToCart(config, activeStoreSlug, sessionToken, listId);
+        setCart(result.cart);
+        setNotice(
+          result.skipped.length
+            ? `${result.addedCount} items added. ${result.skipped.length} unavailable items were skipped.`
+            : `${result.addedCount} items added to cart.`,
+        );
+      } catch (reason: unknown) {
+        setError(reason instanceof Error ? reason.message : 'Could not add saved list to cart.');
+      } finally {
+        setBusy(false);
+      }
+    },
+    [activeStoreSlug, authedLive, config, sessionToken],
+  );
+
   const markSingleNotificationRead = useCallback(
     async (notification: CustomerNotification) => {
       if (notification.readAt) return;
@@ -1464,6 +1513,50 @@ export function StorefrontApp() {
             </button>
           </div>
         </>
+      )}
+      {authedLive && (
+        <section className="surface-card" aria-label="Saved lists">
+          <div className="page-title-row">
+            <div>
+              <h2 className="panel-title">Saved lists</h2>
+              <p className="summary-note">Create a reusable list for this branch.</p>
+            </div>
+          </div>
+          <div style={{ display: 'flex', gap: 8, marginBottom: savedLists.length ? 12 : 0 }}>
+            <input
+              className="search-input"
+              aria-label="Saved list name"
+              value={savedListName}
+              onChange={(event) => setSavedListName(event.target.value)}
+              placeholder="Weekly groceries"
+            />
+            <button
+              type="button"
+              className="btn-primary"
+              disabled={busy || !savedListName.trim()}
+              onClick={() => void handleCreateSavedList()}
+            >
+              Create
+            </button>
+          </div>
+          {savedLists.map((list) => (
+            <div className="summary-line" key={list.id}>
+              <span>
+                <strong>{list.name}</strong>
+                <small style={{ display: 'block' }}>{list.items.length} items</small>
+              </span>
+              <button
+                type="button"
+                className="btn-secondary"
+                disabled={busy}
+                onClick={() => void handleAddSavedListToCart(list.id)}
+              >
+                Add to cart
+              </button>
+            </div>
+          ))}
+          {savedLists.length === 0 && <p className="summary-note">No saved lists yet.</p>}
+        </section>
       )}
     </section>
   );

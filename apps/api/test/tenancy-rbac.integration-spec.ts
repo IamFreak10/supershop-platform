@@ -7,9 +7,15 @@ import {
   auditLogs,
   branches,
   branchMembers,
+  carts,
   eq,
   inArray,
+  idempotencyKeys,
   memberRoles,
+  notifications,
+  orders,
+  pushDeviceTokens,
+  savedLists,
   seedRbac,
   tenantMembers,
   tenants,
@@ -183,6 +189,12 @@ describe('Phase 1 — Identity, Tenant, Branch and RBAC (integration)', () => {
       await db.delete(auditLogs).where(inArray(auditLogs.tenantId, createdTenantIds));
       await db.delete(branchMembers).where(inArray(branchMembers.tenantId, createdTenantIds));
       await db.delete(memberRoles).where(inArray(memberRoles.tenantId, createdTenantIds));
+      await db.delete(notifications).where(inArray(notifications.tenantId, createdTenantIds));
+      await db.delete(pushDeviceTokens).where(inArray(pushDeviceTokens.tenantId, createdTenantIds));
+      await db.delete(idempotencyKeys).where(inArray(idempotencyKeys.tenantId, createdTenantIds));
+      await db.delete(savedLists).where(inArray(savedLists.tenantId, createdTenantIds));
+      await db.delete(orders).where(inArray(orders.tenantId, createdTenantIds));
+      await db.delete(carts).where(inArray(carts.tenantId, createdTenantIds));
       await db.delete(branches).where(inArray(branches.tenantId, createdTenantIds));
       await db.delete(tenantMembers).where(inArray(tenantMembers.tenantId, createdTenantIds));
       await db.delete(tenants).where(inArray(tenants.id, createdTenantIds));
@@ -436,5 +448,39 @@ describe('Phase 1 — Identity, Tenant, Branch and RBAC (integration)', () => {
       expect(branch.tenantId).toBeUndefined();
       expect(branch.isActive).toBeUndefined();
     }
+  });
+
+  it('onboards a tenant with an initial branch and starter subscription', async () => {
+    const email = `onboard-${runSuffix}@test.local`;
+    const registerRes = await request(app.getHttpServer())
+      .post('/api/v1/auth/register')
+      .send({ email, password, displayName: 'New Store Owner' })
+      .expect(201);
+    createdUserIds.push(registerRes.body.user.id as string);
+
+    const token = registerRes.body.accessToken as string;
+    const slug = `onboarded-${runSuffix}`;
+    const onboardRes = await request(app.getHttpServer())
+      .post('/api/v1/onboarding/tenant')
+      .set('Authorization', `Bearer ${token}`)
+      .send({
+        tenantName: 'Onboarded Grocer',
+        tenantSlug: slug,
+        timezone: 'Asia/Dhaka',
+        branchName: 'Main Branch',
+        branchCode: `MAIN-${runSuffix.slice(0, 4)}`,
+        branchAddress: '25 Market Road',
+      })
+      .expect(201);
+    expect(onboardRes.body.tenant.slug).toBe(slug);
+    expect(onboardRes.body.branch.code).toContain('MAIN');
+    createdTenantIds.push(onboardRes.body.tenant.id as string);
+
+    const subscription = await request(app.getHttpServer())
+      .get('/api/v1/merchant/tenant/subscription')
+      .set({ Authorization: `Bearer ${token}`, 'X-Tenant-Slug': slug })
+      .expect(200);
+    expect(subscription.body.status).toBe('trial');
+    expect(subscription.body.plan.key).toBe('starter');
   });
 });

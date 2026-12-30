@@ -128,3 +128,19 @@ export type AppConfig = {
   branchId?: string;
   accessToken?: string;
 };
+
+export type SavedListItem = {
+  id: string;
+  savedListId: string;
+  branchProductId: string;
+  quantity: string | number;
+};
+
+export type SavedList = {
+  id: string;
+  branchId: string;
+  name: string;
+  createdAt: string;
+  updatedAt: string;
+  items: SavedListItem[];
+};

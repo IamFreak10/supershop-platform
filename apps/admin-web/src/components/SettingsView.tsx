@@ -3,7 +3,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { ApiClientError, adminApi, type RequestContext } from '../lib/api';
 import { hasPermission } from '../lib/format';
-import type { MerchantTenant } from '../lib/types';
+import type { MerchantTenant, TenantSubscription } from '../lib/types';
 
 export function SettingsView({
   ctx,
@@ -26,6 +26,8 @@ export function SettingsView({
   const [secondaryColor, setSecondaryColor] = useState('#8A5300');
   const [timezone, setTimezone] = useState('Asia/Dhaka');
   const [busy, setBusy] = useState(false);
+  const [subscription, setSubscription] = useState<TenantSubscription | null>(null);
+  const [subscriptionError, setSubscriptionError] = useState<string | null>(null);
 
   useEffect(() => {
     if (!tenant) return;
@@ -35,6 +37,17 @@ export function SettingsView({
     setSecondaryColor(tenant.secondaryColor);
     setTimezone(tenant.timezone);
   }, [tenant]);
+
+  useEffect(() => {
+    void adminApi
+      .getSubscription(ctx)
+      .then(setSubscription)
+      .catch((err: unknown) =>
+        setSubscriptionError(
+          err instanceof ApiClientError ? err.message : 'Unable to load subscription.',
+        ),
+      );
+  }, [ctx.tenantSlug, ctx.token]);
 
   const handleSave = async (e: FormEvent) => {
     e.preventDefault();
@@ -143,6 +156,47 @@ export function SettingsView({
             <p className="field-hint">Read-only access (missing tenant.manage).</p>
           )}
         </form>
+      </section>
+
+      <section className="panel" style={{ maxWidth: 680 }}>
+        <div className="panel-header">
+          <h2 className="panel-title">Subscription</h2>
+          {subscription && <span className="panel-meta tabular">{subscription.status}</span>}
+        </div>
+        <div className="panel-body">
+          {subscriptionError ? (
+            <p className="field-hint" role="alert">
+              {subscriptionError}
+            </p>
+          ) : subscription ? (
+            <div className="form-grid">
+              <div>
+                <span className="field-hint">Plan</span>
+                <strong>{subscription.plan.name}</strong>
+              </div>
+              <div>
+                <span className="field-hint">Monthly price</span>
+                <strong className="tabular">
+                  {subscription.plan.currency} {subscription.plan.monthlyPrice}
+                </strong>
+              </div>
+              {subscription.trialEndsAt && (
+                <div>
+                  <span className="field-hint">Trial ends</span>
+                  <strong>{new Date(subscription.trialEndsAt).toLocaleString()}</strong>
+                </div>
+              )}
+              {subscription.currentPeriodEndsAt && (
+                <div>
+                  <span className="field-hint">Period ends</span>
+                  <strong>{new Date(subscription.currentPeriodEndsAt).toLocaleString()}</strong>
+                </div>
+              )}
+            </div>
+          ) : (
+            <p className="field-hint">Loading subscription…</p>
+          )}
+        </div>
       </section>
     </>
   );

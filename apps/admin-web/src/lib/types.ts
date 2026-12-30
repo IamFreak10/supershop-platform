@@ -220,3 +220,63 @@ export interface StaffMember {
   branchIds: string[];
   createdAt: string;
 }
+
+export interface PosConnection {
+  id: string;
+  branchId: string | null;
+  providerName: string;
+  connectionType: 'csv' | 'api' | 'webhook';
+  status: 'configured' | 'active' | 'disabled' | 'error';
+  lastSyncedAt: string | null;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+export interface PosImportPreview {
+  dryRun: boolean;
+  recordsTotal: number;
+  recordsSuccess: number;
+  recordsFailed: number;
+  errors: Array<{
+    rowNumber: number;
+    reason: string;
+    field?: string;
+    value?: string;
+  }>;
+  previewRows: Array<Record<string, string>>;
+  idempotentReplay?: boolean;
+  jobId?: string;
+  job: Record<string, unknown>;
+}
+
+export interface PosSyncJob {
+  id: string;
+  posConnectionId: string | null;
+  branchId: string;
+  jobType: 'products_import' | 'stock_import';
+  status: 'pending' | 'running' | 'completed' | 'failed';
+  recordsTotal: number;
+  recordsSuccess: number;
+  recordsFailed: number;
+  errorSummary: string | null;
+  startedAt: string | null;
+  completedAt: string | null;
+  createdAt: string;
+}
+
+export interface TenantSubscription {
+  id: string;
+  status: 'trial' | 'active' | 'past_due' | 'canceled' | 'suspended';
+  trialEndsAt: string | null;
+  currentPeriodEndsAt: string | null;
+  canceledAt: string | null;
+  plan: {
+    id: string;
+    key: string;
+    name: string;
+    monthlyPrice: string;
+    currency: string;
+    features: Record<string, unknown>;
+    limits: Record<string, unknown>;
+  };
+}

@@ -10,6 +10,8 @@ export function LoginView({
 }) {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [displayName, setDisplayName] = useState('');
+  const [mode, setMode] = useState<'signin' | 'register'>('signin');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -18,7 +20,14 @@ export function LoginView({
     setError(null);
     setBusy(true);
     try {
-      const res = await adminApi.login(email.trim(), password);
+      const res =
+        mode === 'register'
+          ? await adminApi.register({
+              email: email.trim(),
+              password,
+              displayName: displayName.trim() || email.trim().split('@')[0]!,
+            })
+          : await adminApi.login(email.trim(), password);
       await onAuthenticated(res.accessToken);
     } catch (err) {
       setError(err instanceof ApiClientError ? err.message : 'Unable to sign in right now.');
@@ -59,6 +68,20 @@ export function LoginView({
           />
         </div>
 
+        {mode === 'register' && (
+          <div className="field">
+            <label htmlFor="login-name">Display name</label>
+            <input
+              id="login-name"
+              autoComplete="name"
+              required
+              value={displayName}
+              onChange={(event) => setDisplayName(event.target.value)}
+              placeholder="Store owner"
+            />
+          </div>
+        )}
+
         <div className="field">
           <label htmlFor="login-password">Password</label>
           <input
@@ -73,7 +96,16 @@ export function LoginView({
         </div>
 
         <button type="submit" className="btn btn-primary" disabled={busy}>
-          {busy ? 'Signing in…' : 'Sign in'}
+          {busy ? 'Please wait…' : mode === 'register' ? 'Create account' : 'Sign in'}
+        </button>
+
+        <button
+          type="button"
+          className="btn"
+          disabled={busy}
+          onClick={() => setMode((current) => (current === 'signin' ? 'register' : 'signin'))}
+        >
+          {mode === 'signin' ? 'Create a merchant account' : 'Back to sign in'}
         </button>
 
         <div className="login-hint">

@@ -171,7 +171,7 @@ State changes are command endpoints, never arbitrary status PATCHes. Each transi
 
 ### Post-MVP
 
-Online gateway, loyalty, coupons, saved lists, reorder, family cart, recurring essentials, back-in-stock alerts, spending summary, group orders, memberships and advanced POS connectors.
+Live online gateway processing, loyalty, coupons, family cart, recurring essentials, back-in-stock alerts, spending summary, group orders, memberships and advanced POS connectors. The SSLCommerz developer sandbox adapter is testing-only and does not provide live payment processing.
 
 ### Explicit non-goals
 

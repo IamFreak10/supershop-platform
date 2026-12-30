@@ -439,7 +439,7 @@ export type CartStatus = z.infer<typeof cartStatusSchema>;
 export const fulfillmentMethodSchema = z.enum(['delivery', 'pickup']);
 export type FulfillmentMethod = z.infer<typeof fulfillmentMethodSchema>;
 
-export const paymentMethodSchema = z.enum(['cod', 'pay_at_pickup']);
+export const paymentMethodSchema = z.enum(['cod', 'pay_at_pickup', 'sslcommerz_sandbox']);
 export type PaymentMethod = z.infer<typeof paymentMethodSchema>;
 
 export const orderStatusSchema = z.enum([

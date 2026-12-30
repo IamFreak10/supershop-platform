@@ -591,7 +591,11 @@ export const stockReservations = pgTable(
 
 export const cartStatusEnum = pgEnum('cart_status', ['active', 'converted', 'abandoned']);
 export const fulfillmentMethodEnum = pgEnum('fulfillment_method', ['delivery', 'pickup']);
-export const paymentMethodEnum = pgEnum('payment_method', ['cod', 'pay_at_pickup']);
+export const paymentMethodEnum = pgEnum('payment_method', [
+  'cod',
+  'pay_at_pickup',
+  'sslcommerz_sandbox',
+]);
 export const orderStatusEnum = pgEnum('order_status', [
   'pending',
   'confirmed',
@@ -727,6 +731,43 @@ export const orders = pgTable(
     index('orders_tenant_branch_status_idx').on(table.tenantId, table.branchId, table.status),
     check('orders_subtotal_non_negative', sql`${table.subtotalMinor} >= 0`),
     check('orders_total_non_negative', sql`${table.totalMinor} >= 0`),
+  ],
+);
+
+export const payments = pgTable(
+  'payments',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    tenantId: uuid('tenant_id').notNull(),
+    orderId: uuid('order_id').notNull(),
+    customerId: uuid('customer_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'restrict' }),
+    provider: varchar('provider', { length: 40 }).notNull(),
+    transactionId: varchar('transaction_id', { length: 30 }).notNull(),
+    validationId: varchar('validation_id', { length: 100 }),
+    sessionKey: varchar('session_key', { length: 255 }),
+    gatewayUrl: text('gateway_url'),
+    status: varchar('status', { length: 20 }).notNull().default('pending'),
+    riskLevel: integer('risk_level'),
+    amountMinor: bigint('amount_minor', { mode: 'number' }).notNull(),
+    currency: varchar('currency', { length: 3 }).notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    foreignKey({
+      name: 'payments_tenant_order_fk',
+      columns: [table.tenantId, table.orderId],
+      foreignColumns: [orders.tenantId, orders.id],
+    }).onDelete('restrict'),
+    uniqueIndex('payments_transaction_id_unique').on(table.transactionId),
+    index('payments_tenant_order_created_idx').on(table.tenantId, table.orderId, table.createdAt),
+    check(
+      'payments_status_valid',
+      sql`${table.status} in ('pending', 'valid', 'failed', 'cancelled', 'review')`,
+    ),
+    check('payments_amount_positive', sql`${table.amountMinor} > 0`),
   ],
 );
 

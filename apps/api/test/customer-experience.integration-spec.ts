@@ -278,6 +278,12 @@ describe('Phase 6 — Customer experience, timeline, OTP & notifications (integr
     };
     const merchantAuthA = { Authorization: `Bearer ${ownerAToken}`, 'X-Tenant-Slug': tenantASlug };
 
+    const paymentMethods = await request(app.getHttpServer())
+      .get('/api/v1/store/payment-methods')
+      .set(custAuthA)
+      .expect(200);
+    expect(paymentMethods.body.sslcommerzSandboxEnabled).toBe(false);
+
     // Register & re-register push token idempotently; raw token must not be echoed back
     const sharedPushToken = `ExponentPushToken[test-${suffix}]`;
     const pushRes = await request(app.getHttpServer())
@@ -339,6 +345,12 @@ describe('Phase 6 — Customer experience, timeline, OTP & notifications (integr
       paymentMethod: 'pay_at_pickup',
       pickupBranchId: branchAId,
     };
+    await request(app.getHttpServer())
+      .post('/api/v1/store/checkout')
+      .set({ ...custAuthA, 'idempotency-key': `sandbox-disabled-${suffix}` })
+      .send({ ...checkoutPayload, paymentMethod: 'sslcommerz_sandbox' })
+      .expect(503);
+
     const firstOrder = await request(app.getHttpServer())
       .post('/api/v1/store/checkout')
       .set({ ...custAuthA, 'idempotency-key': idempotencyKey })

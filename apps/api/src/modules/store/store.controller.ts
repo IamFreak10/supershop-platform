@@ -44,6 +44,7 @@ import { resolveActiveTenantBySlug } from '../tenancy/public-tenant.util';
 import { CartService } from './cart.service';
 import { CheckoutService } from './checkout.service';
 import { RetentionService } from './retention.service';
+import { SslcommerzService } from './sslcommerz.service';
 
 @Controller('store')
 @UseGuards(AuthGuard)
@@ -53,6 +54,7 @@ export class StoreController {
     private readonly cartService: CartService,
     private readonly checkoutService: CheckoutService,
     private readonly retentionService: RetentionService,
+    private readonly sslcommerzService: SslcommerzService,
   ) {}
 
   @Get('cart')
@@ -120,6 +122,28 @@ export class StoreController {
       throw DomainError.badRequest('Valid Idempotency-Key header is required.');
     }
     return this.checkoutService.checkout(tenantId, customerId, parsedKey.data, body);
+  }
+
+  @Get('payment-methods')
+  async listPaymentMethods(
+    @Req() request: Request,
+    @Headers('x-tenant-slug') tenantSlug: string | undefined,
+  ) {
+    await this.resolveCustomerContext(request, tenantSlug);
+    return {
+      methods: ['cod', 'pay_at_pickup'],
+      sslcommerzSandboxEnabled: this.sslcommerzService.isSandboxEnabled(),
+    };
+  }
+
+  @Post('orders/:orderId/sslcommerz-session')
+  async createSslcommerzSession(
+    @Req() request: Request,
+    @Headers('x-tenant-slug') tenantSlug: string | undefined,
+    @Param('orderId', new ZodValidationPipe(uuidSchema)) orderId: string,
+  ) {
+    const { tenantId, customerId } = await this.resolveCustomerContext(request, tenantSlug);
+    return this.sslcommerzService.createPaymentSession(tenantId, customerId, orderId);
   }
 
   @Get('orders')

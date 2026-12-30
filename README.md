@@ -53,6 +53,22 @@ Adapters are configured via environment variables (see [.env.example](.env.examp
 - **Media storage:** `STORAGE_DRIVER=local` (dev/test disk storage with HMAC-signed upload URLs and magic-byte validation served at `/api/v1/media`) or `STORAGE_DRIVER=s3` (zero-dependency AWS SigV4 adapter for AWS S3, Cloudflare R2, or MinIO; required in production).
 - **SMS OTP:** `OTP_DRIVER=noop` (dev/test only, returns `devCode`) or `OTP_DRIVER=webhook` (`SMS_WEBHOOK_URL` bridge without logging phone numbers or codes).
 - **Push notifications:** `PUSH_DRIVER=noop` (dev/test only) or `PUSH_DRIVER=expo` (batched Expo Push Service delivery).
+- **Payments:** SSLCommerz is available only as a developer sandbox adapter; live payment processing is intentionally unsupported.
+
+### SSLCommerz sandbox checkout (developers only)
+
+The customer web and mobile checkouts show **SSLCommerz sandbox** only when the API is explicitly configured with `SSLCOMMERZ_DRIVER=sandbox`. The API always calls the fixed `https://sandbox.sslcommerz.com` endpoints, validates successful returns/IPNs with SSLCommerz's transaction validation API, and checks transaction ID, amount, currency, and risk level before marking an order paid. Production startup rejects `SSLCOMMERZ_DRIVER=sandbox`; do not use production store credentials.
+
+To test locally:
+
+1. Create a sandbox account and obtain its store ID/password from the [SSLCommerz developer portal](https://developer.sslcommerz.com/).
+2. Start PostgreSQL/Redis and apply migrations with `pnpm infra:up` and `pnpm db:migrate`.
+3. Run the API with `SSLCOMMERZ_DRIVER=sandbox`, `SSLCOMMERZ_STORE_ID`, and `SSLCOMMERZ_STORE_PASSWORD` set in the untracked `.env`.
+4. Set `SSLCOMMERZ_CALLBACK_BASE_URL` to a public HTTPS developer tunnel pointing at the API. SSLCommerz must be able to reach the success, fail, cancel, and IPN callback routes; `localhost` alone is not reachable by the provider.
+5. Set `SSLCOMMERZ_RETURN_URL` to the developer storefront URL (defaults to `http://localhost:3001`). For native customer-app testing, use `supershop-customer://payment-return` and rebuild the Expo app so its custom scheme is registered. This setting selects one return target at a time. Sign in with a customer that has a phone number, and select **SSLCommerz sandbox** at checkout. Sandbox transactions must be between BDT 10.00 and BDT 500,000.00.
+6. Complete the transaction using test payment details provided by the sandbox account/docs. Never use a real card or live store credentials.
+
+Sandbox sessions and transactions are recorded in `payments`; an unvalidated, mismatched, or risk-flagged transaction is never marked paid. A payment validation outage leaves the order unpaid. Sandbox mode is disabled by default and is not a production payment option.
 
 `pnpm db:seed` idempotently seeds system RBAC roles/permissions, demo tenant `green-basket` (`BAR-01` and `BAR-02`), 4 categories, 6 products matching the demo catalog with real multi-image galleries mirrored to local dev media storage, branch-specific prices, and opening append-only inventory ledger entries/balances (with `Brown Farm Eggs` intentionally low-stock in `BAR-01`).
 

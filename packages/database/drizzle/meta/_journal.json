@@ -57,6 +57,13 @@
       "when": 1798544536227,
       "tag": "0007_phase6_customer_experience",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1798620000000,
+      "tag": "0008_phase7_pos_csv",
+      "breakpoints": true
     }
   ]
 }

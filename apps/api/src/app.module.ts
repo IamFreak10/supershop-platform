@@ -10,6 +10,7 @@ import { IdentityModule } from './modules/identity/identity.module';
 import { InventoryModule } from './modules/inventory/inventory.module';
 import { FulfillmentModule } from './modules/fulfillment/fulfillment.module';
 import { NotificationsModule } from './modules/notifications/notifications.module';
+import { PosModule } from './modules/pos/pos.module';
 import { StaffModule } from './modules/staff/staff.module';
 import { StoreModule } from './modules/store/store.module';
 import { TenancyModule } from './modules/tenancy/tenancy.module';
@@ -29,6 +30,7 @@ import { TenancyModule } from './modules/tenancy/tenancy.module';
     FulfillmentModule,
     StoreModule,
     StaffModule,
+    PosModule,
   ],
   controllers: [AppController],
 })

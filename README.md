@@ -26,17 +26,17 @@ flowchart LR
     class P8,P9 next;
 ```
 
-| Phase | Area                                                          | Status      |
-| ----- | ------------------------------------------------------------- | ----------- |
-| 0     | Repository foundation, health checks and local infrastructure | ✅ Complete |
-| 1     | Identity, tenants, branches and RBAC                          | ✅ Complete |
-| 2     | Catalog, variants, pricing and availability                   | ✅ Complete |
-| 3     | Inventory ledger, reservations and auditing                   | ✅ Complete |
-| 4     | Cart, server-side pricing and COD/pickup checkout             | ✅ Complete |
-| 5     | Merchant order queue and fulfillment state machine            | ✅ Complete |
-| 6     | Customer storefront/app, order timeline and notifications     | ✅ Complete |
-| 7     | POS import and connector integration                          | ⏳ Planned  |
-| 8–9   | SaaS operations, white-label and retention features           | ⏳ Planned  |
+| Phase | Area                                                          | Status         |
+| ----- | ------------------------------------------------------------- | -------------- |
+| 0     | Repository foundation, health checks and local infrastructure | ✅ Complete    |
+| 1     | Identity, tenants, branches and RBAC                          | ✅ Complete    |
+| 2     | Catalog, variants, pricing and availability                   | ✅ Complete    |
+| 3     | Inventory ledger, reservations and auditing                   | ✅ Complete    |
+| 4     | Cart, server-side pricing and COD/pickup checkout             | ✅ Complete    |
+| 5     | Merchant order queue and fulfillment state machine            | ✅ Complete    |
+| 6     | Customer storefront/app, order timeline and notifications     | ✅ Complete    |
+| 7     | POS CSV import, validation preview and sync jobs              | 🚧 In progress |
+| 8–9   | SaaS operations, white-label and retention features           | ⏳ Planned     |
 
 ### Current visual application status
 

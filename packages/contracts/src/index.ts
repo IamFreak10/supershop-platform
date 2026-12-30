@@ -591,3 +591,39 @@ export const unregisterPushTokenRequestSchema = z
   })
   .strip();
 export type UnregisterPushTokenRequest = z.infer<typeof unregisterPushTokenRequestSchema>;
+
+// --- Phase 7: POS and CSV integrations ---
+
+export const posConnectionTypeSchema = z.enum(['csv', 'api', 'webhook']);
+export type PosConnectionType = z.infer<typeof posConnectionTypeSchema>;
+
+export const posConnectionStatusSchema = z.enum(['configured', 'active', 'disabled', 'error']);
+export type PosConnectionStatus = z.infer<typeof posConnectionStatusSchema>;
+
+export const createPosConnectionRequestSchema = z
+  .object({
+    providerName: z.string().trim().min(2).max(80),
+    connectionType: posConnectionTypeSchema,
+    branchId: uuidSchema.nullable().optional(),
+  })
+  .strip();
+export type CreatePosConnectionRequest = z.infer<typeof createPosConnectionRequestSchema>;
+
+export const posImportRequestSchema = z
+  .object({
+    branchId: uuidSchema,
+    posConnectionId: uuidSchema.optional(),
+    csv: z.string().trim().min(1).max(5_000_000),
+    dryRun: z.boolean().optional(),
+    idempotencyKey: z.string().trim().min(8).max(128).optional(),
+  })
+  .strip();
+export type PosImportRequest = z.infer<typeof posImportRequestSchema>;
+
+export const posImportRowErrorSchema = z.object({
+  rowNumber: z.number().int().min(1),
+  reason: z.string(),
+  field: z.string().optional(),
+  value: z.string().optional(),
+});
+export type PosImportRowError = z.infer<typeof posImportRowErrorSchema>;
